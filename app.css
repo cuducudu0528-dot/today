@@ -1473,4 +1473,151 @@ button.sync{cursor:pointer;font:inherit;font-size:var(--fs-cap);font-weight:700}
 .lnk,.dnav button,.sheet .x,.seg button{position:relative}
 .lnk::after,.dnav button::after,.sheet .x::after,.seg button::after{content:"";position:absolute;inset:-8px}
 @media (prefers-reduced-motion:reduce){.card.skel i{animation:none}.qk.cele,.pm.cele{animation:none}}
+/* ==========================================================
+   디자인 v11 FROST (2026-12-01) — 연서 씨가 고른 레퍼런스(Felvra · Pinea 대시보드) 결
+   서리 낀 새벽 숲: 깊은 청회색 안개 배경 + 어두운 반투명 유리 카드 + 아이스 블루 하나.
+   큰 숫자는 가늘게, 작은 라벨은 자간 넓은 대문자 느낌, 선택·주요 버튼은 아이스 알약(어두운 글씨).
+   색 의미: 아이스 = 좋음/선택, 호박 = 주의, 산호 = 나쁨. 구조·여백·동작은 그대로, 색·글꼴 무게·유리만 바꿈.
+   ========================================================== */
+:root,[data-theme="light"]{
+  --ice:#3F8CC4; --ice-2:#7DBDE8; --ice-ink:#07131D; --ice-pill:#A9DDFF; --ice-glow:rgba(63,140,196,.35);
+  --bg:#D3DCE4; --card:rgba(255,255,255,.52); --raised:rgba(255,255,255,.62); --surface:rgba(13,30,45,.07); --surface-2:rgba(255,255,255,.45);
+  --ink:#0D1A26; --sub:rgba(13,26,38,.62); --faint:rgba(13,26,38,.42); --line:rgba(13,30,45,.09);
+  --accent:#3F8CC4; --accent-ink:#2A6E9F; --accent-bg:rgba(63,140,196,.14); --sage:#3F8CC4;
+  --blue:#3F8CC4; --blue-bg:rgba(63,140,196,.14);
+  --up:#2A6E9F; --down:#C2574A; --warn:#A87A1E; --warn-bg:rgba(214,170,80,.22); --bad-bg:rgba(226,120,100,.18);
+  --g-deep:#2F6F9E; --g-light:#A9DDFF; --g-yel:#E3BE72; --g-sal:#E79A88;
+  --g-deep-ink:#FFFFFF; --g-light-ink:#07131D; --g-yel-ink:#2E2208; --g-sal-ink:#3A150D;
+  --deep:#2F5FA8; --core:#7DBDE8; --rem:#8C82D6; --awake:#D6AA50;
+  --heart:#C2574A; --heart-bg:rgba(194,87,74,.12); --zap:#A87A1E; --zap-bg:rgba(214,170,80,.18); --step:#3F8CC4; --step-bg:rgba(63,140,196,.14);
+  --water:#3F8CC4; --water-bg:rgba(63,140,196,.14); --sleep:#2F5FA8; --sleep-bg:rgba(47,95,168,.12);
+  --glass-blur:blur(28px) saturate(140%);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.75),0 18px 40px -26px rgba(10,30,50,.45);
+  --tab-bg:rgba(236,242,247,.78); --tab-ink:rgba(13,26,38,.55); --tab-on:#A9DDFF;
+  --bg-art:radial-gradient(70% 40% at 20% 28%,rgba(255,255,255,.55),transparent 70%),radial-gradient(60% 45% at 95% 55%,rgba(120,150,178,.45),transparent 70%),radial-gradient(80% 45% at 30% 100%,rgba(150,175,198,.55),transparent 70%),linear-gradient(180deg,#D3DCE4 0%,#C3CFDA 55%,#B4C3D0 100%);
+  --frost:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --frost-op:.35;
+}
+[data-theme="dark"]{
+  --ice:#9FD8FF; --ice-2:#5FA8D3; --ice-ink:#07131D; --ice-pill:#A9DDFF; --ice-glow:rgba(159,216,255,.45);
+  --bg:#0A1118; --card:rgba(22,32,43,.58); --raised:rgba(255,255,255,.06); --surface:rgba(255,255,255,.08); --surface-2:rgba(255,255,255,.05);
+  --ink:#EAF3FA; --sub:rgba(220,235,247,.62); --faint:rgba(220,235,247,.4); --line:rgba(190,225,255,.10);
+  --accent:#9FD8FF; --accent-ink:#B9E3FF; --accent-bg:rgba(159,216,255,.14); --sage:#9FD8FF;
+  --blue:#9FD8FF; --blue-bg:rgba(159,216,255,.14);
+  --up:#9FD8FF; --down:#F0A08E; --warn:#E8C27A; --warn-bg:rgba(232,194,122,.15); --bad-bg:rgba(240,160,142,.15);
+  --g-deep:#9FD8FF; --g-light:#5FA8D3; --g-yel:#E8C27A; --g-sal:#F0A08E;
+  --g-deep-ink:#07131D; --g-light-ink:#06121C; --g-yel-ink:#2E2208; --g-sal-ink:#3A150D;
+  --deep:#4F86D9; --core:#9FD8FF; --rem:#A99BEF; --awake:#E8C27A;
+  --heart:#F0A08E; --heart-bg:rgba(240,160,142,.14); --zap:#E8C27A; --zap-bg:rgba(232,194,122,.14); --step:#9FD8FF; --step-bg:rgba(159,216,255,.14);
+  --water:#9FD8FF; --water-bg:rgba(159,216,255,.14); --sleep:#7FA8E8; --sleep-bg:rgba(127,168,232,.14);
+  --glass-blur:blur(28px) saturate(130%);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.07),0 24px 48px -28px rgba(0,0,0,.9);
+  --tab-bg:rgba(16,24,33,.72); --tab-ink:rgba(220,235,247,.55); --tab-on:#A9DDFF;
+  --bg-art:radial-gradient(55% 35% at 25% 22%,rgba(95,150,200,.40),transparent 70%),radial-gradient(45% 35% at 90% 48%,rgba(70,110,150,.35),transparent 70%),radial-gradient(70% 40% at 40% 100%,rgba(40,70,100,.55),transparent 70%),linear-gradient(180deg,#0A1118 0%,#0E1A25 50%,#0B141C 100%);
+  --frost-op:.1;
+}
+/* 배경: 안개 + 서리 결 (노치 규칙: html::before 위쪽은 --bg 단색) */
+html::before{background:linear-gradient(to bottom,var(--bg) 0,var(--bg) calc(var(--sat,0px) + 40px),rgba(0,0,0,0) calc(var(--sat,0px) + 220px)),var(--frost),var(--bg-art)!important;background-size:auto,220px 220px,auto!important}
+html::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(120% 70% at 50% 0%,transparent 55%,rgba(0,0,0,.18) 100%)}
+[data-theme="light"] html::after,:root:not([data-theme="dark"])::after{background:none}
+html{color-scheme:light}[data-theme="dark"]{color-scheme:dark}
+
+/* 글씨: 큰 것은 가늘고 크게, 작은 라벨은 자간 넓게 */
+.hhd .gr{font-size:30px!important;font-weight:400!important;letter-spacing:-.04em!important;line-height:1.2}
+.page-title{font-size:34px!important;font-weight:400!important;letter-spacing:-.045em!important}
+.page-sub,.hhd .dt{letter-spacing:.02em}
+.card-hd h3,.sec-hd h3,.sec-title{font-weight:500!important;letter-spacing:-.02em!important}
+.one,.hero.quote .one{font-weight:500!important;letter-spacing:-.035em!important}
+.num,.big,.stbig b,.sc-in b,.cond2 .sc-in b,.kn b,.mini .v,.metric .v,.hr .hv,.sleep-hero .r .big,.mini-sleep .ms b,.counter .meta .big{font-weight:350!important;letter-spacing:-.03em!important}
+.kbrand span{font-weight:600;letter-spacing:.42em;font-size:12px}
+.hero .tag,.ai-tag,.hero.quote .tag,.lbl,.group,.hb2-lb,.kv div small,.pct3 div small,.sumrow small,.kn small,.metric .lb,.mini .lb{text-transform:uppercase;letter-spacing:.08em!important;font-weight:600!important}
+
+/* 홈 머리: 뒤에 큰 'KORA' 글자가 안개 속으로 흐려진다 (레퍼런스의 PINEA) */
+#v-home{position:relative;isolation:isolate}
+#v-home::before{content:"KORA";position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:-1;pointer-events:none;
+  font-size:clamp(120px,36vw,240px);font-weight:900;letter-spacing:-.02em;line-height:1;white-space:nowrap;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 16%,transparent) 0%,color-mix(in srgb,var(--ink) 6%,transparent) 45%,transparent 80%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* 유리 카드: 어둡고 깊게, 모서리 22 */
+.card,.hero,.b-hero>.card,[data-theme="dark"] .card,[data-theme="dark"] .hero,.hero.quote,[data-theme="dark"] .hero.quote{
+  background:var(--card)!important;border:1px solid var(--line)!important;box-shadow:var(--glass-edge)!important;border-radius:22px!important;
+  -webkit-backdrop-filter:var(--glass-blur)!important;backdrop-filter:var(--glass-blur)!important}
+.mini,.metric,.insight,.chip,.sync,.hdr .av,.sg,.qk,.kn2-ic{background:var(--raised)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+.hhd .iconbtn{background:var(--raised)!important;border:1px solid var(--line)!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.card-hd>.ico{background:var(--surface)!important;color:var(--ink)!important}
+.card-hd>.ico.c-accent,.card-hd>.ico.c-step{background:var(--accent-bg)!important;color:var(--accent)!important}
+
+/* 오늘의 한 문장: 아이스 세로선 */
+html[data-theme] .hero.quote::before{background:linear-gradient(180deg,var(--ice-pill),var(--ice-2))!important;box-shadow:0 0 14px var(--ice-glow)}
+.hero.quote .tag,.hero.quote .tag .ico{color:var(--accent-ink)!important}
+
+/* 링: 아이스 호 + 빛 */
+.ring .val{stroke:var(--ice)!important;filter:drop-shadow(0 0 6px var(--ice-glow))}
+.ring .trk{stroke:var(--surface)!important}
+.cl .bar i,.bar i,.bars i,.ring .fg,[data-theme="dark"] .cl .bar i,[data-theme="dark"] .bar i{background:linear-gradient(90deg,var(--ice-2),var(--ice))!important}
+.pb .bar i{background:linear-gradient(90deg,var(--ice-2),var(--ice))!important}
+
+/* 주요 지표 3칸: 아이스 · 강철 · 유리 (색 타일 대신 레퍼런스의 차분한 단색 계열) */
+.kns .kn:nth-child(1){background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.kns .kn:nth-child(2){background:linear-gradient(160deg,#6FB2DC,#3F7FB0)!important;color:#fff!important}
+.kns .kn:nth-child(3){background:var(--raised)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+.kns .kn .ico{background:rgba(255,255,255,.25)!important}
+.kns .kn:nth-child(3) .ico{background:var(--surface)!important}
+
+/* 빠른 기록: 기록한 칸은 아이스/강철/호박/산호 */
+.qgrid .qk.on:nth-child(1),.qgrid .qk.on:nth-child(6){background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.qgrid .qk.on:nth-child(2){background:linear-gradient(160deg,#6FB2DC,#3F7FB0)!important;color:#fff!important}
+.qgrid .qk.on:nth-child(3),.qgrid .qk.on:nth-child(5){background:var(--g-yel)!important;color:var(--g-yel-ink)!important}
+.qgrid .qk.on:nth-child(4){background:var(--g-sal)!important;color:var(--g-sal-ink)!important}
+
+/* 막대: 아이스 그라데이션 기둥 (레퍼런스의 Holiday Orders) */
+.wd .b.lv1,.wd .b.lv2{background:linear-gradient(180deg,var(--ice-pill),var(--ice-2))!important;box-shadow:0 0 12px -2px var(--ice-glow)}
+.wd .b.lv3{background:color-mix(in srgb,var(--ice-2) 45%,transparent)!important;opacity:1!important}
+.sb .bb{background:color-mix(in srgb,var(--ice-2) 40%,var(--surface))!important;opacity:1!important}
+.sb.hit .bb{background:linear-gradient(180deg,var(--ice-pill),var(--ice-2))!important}
+.sb.today .bb{background:linear-gradient(180deg,#fff,var(--ice-pill))!important;box-shadow:0 0 14px -2px var(--ice-glow)}
+.sb.today .vv,.wd.today small{color:var(--accent-ink)!important}
+
+/* 타임라인 점 */
+.tl.done .tdot{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.tl.now .tdot{background:var(--g-yel)!important;color:var(--g-yel-ink)!important;box-shadow:0 0 0 4px var(--warn-bg)!important}
+
+/* 상태 배지: 알약 */
+.hb2-mood.good,.lvb.lv1,.lvb.lv2{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.hb2-grp.good{background:var(--accent-bg)!important}
+.kn2-row.new .kn2-ic{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+
+/* 버튼: 아이스 알약 + 어두운 글씨 (레퍼런스의 Start harvest) */
+.primary,[data-theme="dark"] .primary,.btn-main,.ai-btn,.ai-send{background:var(--ice-pill)!important;color:var(--ice-ink)!important;border-radius:999px!important;font-weight:600!important;box-shadow:0 10px 24px -14px var(--ice-glow)!important}
+.ai-btn.ghost{background:transparent!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--line)!important}
+.toggle.on{background:var(--ice-2)!important}
+.pk button.on,.opts button.on,.chips button.on{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.seg button.on{background:var(--ice-pill)!important;color:var(--ice-ink)!important;border-color:transparent!important}
+.theme3 button.on{background:var(--accent-bg)!important;color:var(--accent-ink)!important;box-shadow:inset 0 0 0 1.5px var(--accent)!important}
+
+/* 하단 탭: 어두운 유리 알약, 선택 칸은 아이스 알약 */
+.tabbar,[data-theme="dark"] .tabbar{background:var(--tab-bg)!important;border:1px solid var(--line)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 20px 44px -18px rgba(0,0,0,.6)!important;
+  -webkit-backdrop-filter:blur(26px) saturate(140%)!important;backdrop-filter:blur(26px) saturate(140%)!important}
+.tab-pill{background:var(--tab-on)!important;box-shadow:0 0 18px -4px var(--ice-glow)}
+.tabbar a.on,[data-theme="dark"] .tabbar a.on,.tabbar a.on .ico,[data-theme="dark"] .tabbar a.on .ico{color:var(--ice-ink)!important}
+.tabbar a.on::after,[data-theme="dark"] .tabbar a.on::after{display:none!important}
+
+/* 기록(+) 버튼 */
+.fab,[data-theme="dark"] .fab{background:var(--ice-pill)!important;color:var(--ice-ink)!important;box-shadow:0 0 0 5px var(--accent-bg),0 14px 30px -12px var(--ice-glow)!important}
+
+/* 시트·대화 */
+[data-theme="light"] .sheet,:root:not([data-theme="dark"]) .sheet{background:rgba(226,234,241,.88)!important}
+[data-theme="dark"] .sheet{background:rgba(13,20,28,.9)!important}
+.bub.me .bx{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.bub.ai .bx{background:var(--card)!important;border:1px solid var(--line)!important}
+.ai-hd,.ai-compose{background:var(--bg)!important}
+.ai-orb{background:var(--tab-bg)!important;border:1px solid var(--line)!important}
+.ai-orb .pip{background:var(--ice)!important}
+.toast{background:var(--ice-pill)!important;color:var(--ice-ink)!important}
+.toast .t-undo{background:rgba(7,19,29,.12)!important;color:var(--ice-ink)!important}
+#v-brief .group{background:color-mix(in srgb,var(--bg) 72%,transparent)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+:focus-visible{outline-color:var(--ice)!important}
+@media (prefers-reduced-transparency:reduce){[data-theme="dark"]{--card:#16202B}:root,[data-theme="light"]{--card:#EEF2F6}}
 /* ===== 노치 보호 (2026-11-22-7 · 2026-11-25 KORA: 배경 단색) — 이 블록은 항상 파일 맨 끝에 둘 것 ===== body::before = 상태바(노치) 가림막 전용. 배경은 html에만 그린다. 디자인 바꿀 때 body::before를 배경으로 쓰지 말 것. */ :root{--sat:env(safe-area-inset-top,0px)} html{background:var(--bg)} body{background:transparent} body::before{content:""!important;position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:auto!important; height:var(--sat)!important;background:var(--bg)!important;z-index:2147483000!important;transform:translateZ(0)!important;pointer-events:none!important;display:block!important} .wrap{padding-top:calc(var(--sat) + var(--sp-2))!important} .toast{top:calc(var(--sat) + 12px)} #ptr{padding-top:calc(var(--sat) + 8px)}
