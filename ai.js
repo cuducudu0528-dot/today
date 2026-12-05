@@ -62,7 +62,7 @@ window.__aiDayFix=function(day){if(!enabled()||!day||!day.date)return;clearTimeo
 
 /* ---------- 존재감 오브 (S103) ---------- */
 function orb(){let o=$("aiOrb");if(!o){o=el("button",{id:"aiOrb",class:"ai-orb","aria-label":"AI 파트너 열기",onclick:()=>openChat()},el("span",{class:"core",html:A.mark||""}),el("span",{class:"pip"}));document.body.appendChild(o);}return o;}
-function setOrb(state){const o=orb();o.dataset.state=state;o.setAttribute("aria-label","AI 파트너 열기 · "+({idle:"쉬는 중",thinking:"생각 중",waking:"할 말이 있어요"}[state]||""));}
+function setOrb(state){const o=orb();o.dataset.state=state;const tk=$("tabKora");if(tk){tk.dataset.state=state;tk.setAttribute("aria-label","KORA와 이야기하기 · "+({idle:"쉬는 중",thinking:"생각 중",waking:"할 말이 있어요"}[state]||""));}o.setAttribute("aria-label","AI 파트너 열기 · "+({idle:"쉬는 중",thinking:"생각 중",waking:"할 말이 있어요"}[state]||""));}
 function orbFromInbox(){if(ST.busy)return setOrb("thinking");setOrb(ST.inbox.some(i=>i.status==="NEW")?"waking":"idle");}
 
 /* ---------- 대화 화면 (S102·S111) ---------- */
@@ -417,14 +417,15 @@ async function loadTogether(){const [t,i]=await Promise.all([call({action:"toget
 function sideContent(){const T=ST.together;const box=el("div",{class:"side-in"});
   box.appendChild(el("div",{class:"side-hd"},el("b",{text:"우리가 함께 만든 것"})));
   if(!T){box.appendChild(el("div",{class:"cap",text:enabled()?"불러오는 중…":"연결 전이에요"}));return box;}
-  box.appendChild(el("div",{class:"stats3"},stat(T.memory_count,"기억"),stat(T.persona_version?"v"+T.persona_version:"—","성격"),stat(T.pending_count+(T.persona_pending||[]).length,"승인 대기")));
+  box.appendChild(el("div",{class:"stats3"},stat(T.memory_count??0,"기억"),stat(T.persona_version?"v"+T.persona_version:"—","성격"),stat((T.pending_count||0)+(T.persona_pending||[]).length,"승인 대기")));
   const inb=ST.inbox.filter(x=>x.status==="NEW");
   if(inb.length){box.appendChild(el("div",{class:"lbl2",text:"먼저 말 건 것"}));inb.slice(0,3).forEach(x=>box.appendChild(questionCard(x)));}
   if(T.pending&&T.pending.length){box.appendChild(el("div",{class:"lbl2",text:"기억 승인 대기"}));T.pending.slice(0,4).forEach(m=>box.appendChild(memCard(Object.assign({status:"pending"},m))));}
   (T.persona_pending||[]).forEach(p=>box.appendChild(personaCard(p)));
   box.appendChild(el("div",{class:"lbl2",text:"최근 배운 것"}));
-  if(!T.recent.length)box.appendChild(el("div",{class:"cap",text:"아직 저장한 기억이 없어요."}));
-  T.recent.forEach(m=>box.appendChild(el("div",{class:"mrow2"},el("span",{class:"otag "+(m.source==="derived"?"warn":m.source==="web"?"gray":""),text:m.source==="user_said"?"직접":m.source==="web"?"웹":"추론"}),el("span",{class:"t",text:m.content}),
+  const recent=T.recent||[];   /* 2026-12-05: 서버 응답에 recent가 빠져도 화면이 멈추지 않게 */
+  if(!recent.length)box.appendChild(el("div",{class:"cap",text:"아직 저장한 기억이 없어요."}));
+  recent.forEach(m=>box.appendChild(el("div",{class:"mrow2"},el("span",{class:"otag "+(m.source==="derived"?"warn":m.source==="web"?"gray":""),text:m.source==="user_said"?"직접":m.source==="web"?"웹":"추론"}),el("span",{class:"t",text:m.content}),
     el("button",{class:"ai-lnk",text:"잊기",onclick:async e=>{if(!confirm("이 기억을 완전히 지울까요?"))return;const r=await call({action:"memory_forget",id:m.id});if(r.ok){e.target.closest(".mrow2").remove();A.toast&&A.toast("완전히 지웠어요");}}}))));
   if(T.journal&&T.journal.length){box.appendChild(el("div",{class:"lbl2",text:"최근 생각·회고"}));T.journal.slice(0,4).forEach(j=>box.appendChild(el("div",{class:"jr"},el("small",{text:j.date+" · "+({daily:"하루 회고",weekly:"주간 회고",usage:"사용량",thought:"혼자 한 생각"}[j.kind]||j.kind)}),el("p",{text:j.summary}))));}
   if(ST.persona&&ST.persona._version)box.appendChild(el("div",{class:"cap",style:"margin-top:12px",text:"성격 "+ST.persona.name+" · 가치 "+(ST.persona.values||[]).join(", ")}));
@@ -532,7 +533,7 @@ function injectMe(){const v=$("v-me");if(!v)return;const st=v.querySelector(".st
 // 설정 화면: 사고 프로필, 정밀 모드 기본값, 건강 요약 공유, 알림, 내보내기/초기화
 function fillSettings(box,s){box.querySelectorAll(":scope>:not(.card-hd)").forEach(x=>x.remove());
   if(!s.ok){box.appendChild(el("div",{class:"cap",text:errText(s.error)}));return;}
-  const v=s.settings;ST.settings=v;
+  const v=s.settings||{};ST.settings=v;   /* 2026-12-05: 서버가 settings 없이 ok만 줄 때 화면이 멈추던 문제 */
   const save=async(k,val)=>{const r=await call({action:"settings",set:{[k]:val}});if(r.ok){ST.settings=r.settings;A.toast&&A.toast("저장했어요");}else A.toast&&A.toast("저장하지 못했어요");return r;};
   const tg=(label,key,note)=>{const on=v[key]==="true";const b=el("button",{class:"toggle"+(on?" on":""),"aria-pressed":on?"true":"false","aria-label":label,onclick:async()=>{const n=!(b.classList.contains("on"));b.classList.toggle("on",n);b.setAttribute("aria-pressed",n?"true":"false");await save(key,n?"true":"false");if(key==="claude_finish_default"){ST.precise=n;LS("ai_precise",n?"1":"0");}}});
     return el("div",null,el("div",{class:"trow"},el("span",{text:label}),b),note?el("div",{class:"cap",style:"margin:-4px 0 8px",text:note}):null);};
@@ -568,7 +569,7 @@ function fillSettings(box,s){box.querySelectorAll(":scope>:not(.card-hd)").forEa
       const code=prompt("정말 지우려면 이 번호를 입력해 주세요: "+r1.confirm_code+" (2/2)");if(!code)return;const r2=await call({action:"reset",confirm:code.trim()});A.toast&&A.toast(r2.ok?"모두 지웠어요":"번호가 맞지 않아요");if(r2.ok){LS("ai_msgs",null);ST.msgs=[];booted=false;}}},"전체 초기화")));}
 function fillUsage(box,u){box.querySelectorAll(":scope>:not(.card-hd)").forEach(x=>x.remove());
   if(!u.ok){box.appendChild(el("div",{class:"cap",text:errText(u.error)}));return;}
-  ST.usage=u;const T=u.today,L=u.limits;
+  ST.usage=u;if(!u.today||!u.limits){box.appendChild(el("div",{class:"cap",text:"사용량 정보를 아직 받지 못했어요"}));return;}u.report=u.report||{};u.week=u.week||{calls:0,tokens:0};const T=u.today,L=u.limits;
   const bar=(label,v,max,pct)=>el("div",{class:"ubar"},el("div",{class:"uh"},el("span",{text:label}),el("b",{text:fmt(v)+" / "+fmt(max)}),el("small",{text:pct+"%"})),el("div",{class:"track"},el("i",{class:pct>=100?"full":pct>=80?"warn":"",style:"width:"+Math.min(100,pct)+"%"})));
   box.appendChild(el("div",{class:"cap",style:"margin-bottom:8px",text:"프로필 "+(u.profile==="tuned"?"가볍게":"넉넉하게")+" · 한도에 닿으면 그날은 AI가 멈춰요"}));
   box.appendChild(bar("오늘 호출",T.counter_calls,L.calls,T.pct_calls));

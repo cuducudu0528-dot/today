@@ -3,7 +3,7 @@
    점수 계산식: docs/scoring.md 와 아래 SCORE 모듈이 같아야 한다. */
 (function(){
 "use strict";
-const APP_VER="2026-12-01-1";
+const APP_VER="2026-12-05-1";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -20,8 +20,6 @@ const P={
   cup:'<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3.5v2.5M12 3.5v2.5"/>',
   smile:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4 4 0 0 0 7 0M9.5 9.8h.01M14.5 9.8h.01"/>',
   glass:'<path d="M7 3h10l-1 9a4 4 0 0 1-8 0z"/><path d="M12 16v5M8.5 21h7M7.6 8h8.8"/>',
-  pill:'<rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="m9.7 8.7 4.6 6.6"/>',
-  run:'<circle cx="14.5" cy="4.5" r="1.8"/><path d="M9 21l2.5-5 3 2.5V22M6 12l3-3.5 4 1 2.5 3.5H19M11.5 16l1-6.5"/>',
   home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
   moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/>',
@@ -59,6 +57,8 @@ const P={
 };
 function ico(n,cls){return '<svg class="ico '+(cls||"")+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[n]||"")+'</svg>';}
 
+/* KORA 로고 마크 (원본 비율 그대로, 색은 테마를 따름) — 탭바·머리에서도 쓰므로 위로 옮김 */
+const KORA_MARK='<svg class="kmark" viewBox="0 0 100 100" fill="none" stroke-width="3.3" aria-hidden="true"><rect x="48.35" y="18.4" width="3.3" height="63.2" fill="currentColor"/><path d="M51.65 26.95A23.1 23.1 0 0 1 53.7 72.8M46.3 27.2A23.1 23.1 0 0 0 30.63 37.42M33.67 66.33A23.1 23.1 0 0 0 46.3 72.8" stroke="currentColor"/><path class="kmark-sage" d="M29.24 39.87A23.1 23.1 0 0 0 31.8 64.22" stroke="var(--sage)"/></svg>';
 /* ---------- 유틸 ---------- */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -107,7 +107,7 @@ const mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
 const themePref=()=>ls("ys_theme")||"system";
 function applyTheme(){const p=themePref();const dark=p==="dark"||(p==="system"&&mq&&mq.matches);
   document.documentElement.setAttribute("data-theme",dark?"dark":"light");
-  $("themeColor").setAttribute("content",dark?"#0A1118":"#D3DCE4");
+  $("themeColor").setAttribute("content",dark?"#111613":"#F4F1EA");
   refreshCharts();}
 if(mq){const f=()=>{if(themePref()==="system")applyTheme();};mq.addEventListener?mq.addEventListener("change",f):mq.addListener(f);}
 function setTheme(p){ls("ys_theme",p);applyTheme();renderMe();}
@@ -191,14 +191,23 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("sheet").classLis
 $("sheetClose").innerHTML=ico("x","ico-sm");$("scrim").onclick=closeSheet;$("sheetClose").onclick=closeSheet;
 
 /* ---------- 라우팅 (탭 6개) ---------- */
-const TABS=[["home","홈","home"],["sleep","수면","moon"],["health","건강","heart"],["brief","브리핑","doc"],["plan","일정","cal"],["me","내 정보","user"]];
+/* 2026-12-05 v12: 탭바는 4개 + 가운데 KORA 버튼. 브리핑·내 정보는 모든 화면 머리의 종·사람 버튼으로 간다 (주소 #brief·#me는 그대로) */
+const TABS=[["home","홈","home"],["sleep","수면","moon"],["health","건강","heart"],["plan","일정","cal"],["brief","브리핑","doc"],["me","내 정보","user"]];
+const BAR=["home","sleep","kora","health","plan"];
 const ALIAS={today:"home",inbox:"brief",archive:"brief",log:"health",stats:"health"};
-$("tabs").innerHTML=TABS.map(([id,l,i])=>'<a href="#'+id+'" data-tab="'+id+'">'+ico(i)+l+(id==="brief"?'<span class="badge-n" id="badge"></span>':"")+'</a>').join("");
+function renderTabbar(){$("tabs").innerHTML=BAR.map(id=>{if(id==="kora")return '<button class="tab-kora" id="tabKora" type="button" data-state="idle" aria-label="KORA와 이야기하기"><span class="core">'+KORA_MARK+'</span><span class="pip"></span></button>';
+  const t=TABS.find(x=>x[0]===id);return '<a href="#'+id+'" data-tab="'+id+'">'+ico(t[2])+t[1]+'</a>';}).join("");
+  $("tabKora").onclick=()=>{if(window.AIP&&window.AIP.open)window.AIP.open();else location.hash="#me";};}
+/* 모든 화면 공통 머리: 제목 + 알림(브리핑) + 내 정보. 브리핑·내 정보 화면에서는 뒤로 버튼 */
+function topBar(title,sub){const t=curTab();const back=t==="brief"||t==="me";const unread=(S.briefs||[]).filter(isUnread).length;
+  return '<header class="top">'+(back?'<a class="iconbtn back" href="#home" aria-label="홈으로">'+ico("chev","flip")+'</a>':"")+'<h1 class="page-title">'+title+'</h1>'+
+    (t!=="brief"?'<a class="iconbtn" href="#brief" aria-label="브리핑 알림'+(unread?" "+unread+"개 새로 옴":"")+'">'+ico("bell")+'<span class="badge-n" id="badge"></span></a>':"")+
+    (t!=="me"?'<a class="iconbtn av" href="#me" aria-label="내 정보">'+ico("user")+'</a>':"")+'</header>'+(sub?'<div class="page-sub">'+sub+'</div>':"");}
 function curTab(){let t=(location.hash||"").replace("#","");t=ALIAS[t]||t;return TABS.some(x=>x[0]===t)?t:"home";}
 function route(keepScroll){const t=curTab();
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+t));
   document.querySelectorAll(".tabbar a").forEach(a=>{const on=a.dataset.tab===t;a.classList.toggle("on",on);if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
-  $("fab").style.display=(t==="sleep")?"flex":"none";
+  $("fab").style.display="none";   /* v12: 기록은 홈 '빠른 기록'과 건강 탭에서 (예전엔 수면 탭에서만 보였음) */
   if(!keepScroll)window.scrollTo(0,0);renderTab(t);if(t==="brief")markSeen();}
 window.addEventListener("hashchange",()=>route(false));
 /* #0993: 지금 보고 있는 탭을 한 번 더 누르면 맨 위로 */
@@ -355,24 +364,24 @@ const PICKERS={cond:["컨디션 · 기분",condPicker],alc:["술",alcPicker],sup
    홈 — 시안 D(하루 타임라인) + A(오늘의 한 문장)
    ===================================================================== */
 /* KORA 로고 마크 (원본 비율 그대로, 색은 테마를 따름) */
-const KORA_MARK='<svg class="kmark" viewBox="0 0 100 100" fill="none" stroke-width="3.3" aria-hidden="true"><rect x="48.35" y="18.4" width="3.3" height="63.2" fill="currentColor"/><path d="M51.65 26.95A23.1 23.1 0 0 1 53.7 72.8M46.3 27.2A23.1 23.1 0 0 0 30.63 37.42M33.67 66.33A23.1 23.1 0 0 0 46.3 72.8" stroke="currentColor"/><path class="kmark-sage" d="M29.24 39.87A23.1 23.1 0 0 0 31.8 64.22" stroke="var(--sage)"/></svg>';
 function homeHeader(){const d=parseYmd(TODAY);const[g]=greeting();const age=healthAge();
   const late=age!=null&&age>SYNC_LATE_H;   /* #0348: 늦었을 땐 바로 다시 불러올 수 있게 버튼으로 */
   const sync=(!navigator.onLine?'<span class="sync late">'+ico("cloud","ico-xs")+'오프라인 · 기록은 기기에 저장돼요</span>':"")+(lastHealthAt()?(late?'<button class="sync late" onclick="koraReload()">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화 · 늦어요, 다시 불러오기</button>':'<span class="sync">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화</span>'):"");
   const unread=(S.briefs||[]).filter(isUnread).length;
-  return '<div class="kbrand">'+KORA_MARK+'<span>KORA</span></div><div class="hhd"><div><div class="dt">'+ico("cal","ico-sm")+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일</div><div class="gr">'+g+', 연서 씨</div>'+sync+'</div><a class="iconbtn" href="#brief" aria-label="브리핑 알림">'+ico("bell")+(unread?'<i class="dot"></i>':"")+'</a><a class="iconbtn" href="#me" aria-label="내 정보">'+ico("user")+'</a></div>';}
+  return '<header class="top home"><div class="hm"><div class="dt">'+KORA_MARK+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일</div><h1 class="gr">'+g+',<br><em>연서 씨</em></h1>'+sync+'</div>'+
+    '<a class="iconbtn" href="#brief" aria-label="브리핑 알림'+(unread?" "+unread+"개 새로 옴":"")+'">'+ico("bell")+'<span class="badge-n" id="badge"></span></a><a class="iconbtn av" href="#me" aria-label="내 정보">'+ico("user")+'</a></header>';}
+/* v12: 예전 '한 문장 카드'와 '점수 카드'를 한 장으로 — 링(점수)이 먼저 보이고 옆에 이유 한 문장 */
 function heroCard(){const L=bodyLine();const ai=briefAI("condition");
-  let h='<div class="hero">';
-  if(L.score==null)return h+'<div class="one">'+esc(L.head)+'</div><div class="tip">'+esc(L.tip)+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>';
-  const c=L.c;const l=lv5(c.score);
-  h='<div class="hero quote">'; h+='<div class="tag">'+ico("spark","ico-xs")+(ai?"AI 해석":"오늘의 한 문장")+'</div><div class="one">'+esc(ai||L.head)+'</div><div class="tip">'+esc(L.tip)+'</div>'+(L.extra?'<div class="cap" style="margin-top:6px">'+esc(L.extra)+'</div>':"");
-  // 링 + 구성 3줄
+  if(L.score==null)return '<div class="hero quote empty-hero"><div class="tag">'+ico("spark","ico-xs")+'오늘의 몸 상태</div><div class="one">'+esc(L.head)+'</div><div class="tip">'+esc(L.tip)+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>';
+  const c=L.c;
   const y=SCORE.condition(addDays(TODAY,-1));
   const pv=k=>{const p=c.parts.find(x=>x.k===k);return p?p.v:null;};
   const rec=avg([pv("HRV"),pv("안정심박")]);const rb=[vsBase("HRV",addDays(TODAY,-1)),vsBase("안정심박",addDays(TODAY,-1))];const recOff=(rb[0]&&/낮음/.test(rb[0].st))||(rb[1]&&/높음/.test(rb[1].st));const st=metric(addDays(TODAY,-1),"걸음");
-  const line=(name,v,txt,ic)=>'<div class="cl">'+ico(ic,"ico-sm")+'<span class="n">'+name+'</span><span class="bar"><i style="width:'+Math.round(clamp(v==null?0:v,0,1)*100)+'%"></i></span><span class="t">'+txt+'</span></div>';
-  h+='</div><div class="hero score"><div class="cond2"><div class="rcol"><div class="rwrap">'+ring(c.score/100,"var(--accent)")+'<div class="sc-in"><b>'+c.score+'</b><small>컨디션</small></div></div>'+lvBadge(c.score)+'</div><div class="cls"><div class="cls-hd">'+ico("heart","ico-sm")+'오늘의 건강 점수</div>'+
-    line("수면",pv("수면"),c.sleep.score+"점","moon")+line("회복",rec,rec==null?"기록 쌓는 중":rec<.35?"회복 부족":recOff||rec<.6?"조금 떨어짐":"평소 범위","heart")+line("활동",st==null?null:st/8000,st==null?"—":"어제 "+fmtN(st)+"보","foot")+'</div></div>';
+  const line=(name,v,txt,ic)=>'<div class="cl"><span class="n">'+ico(ic,"ico-xs")+name+'</span><span class="t">'+txt+'</span><span class="bar"><i style="width:'+Math.round(clamp(v==null?0:v,0,1)*100)+'%"></i></span></div>';
+  let h='<div class="hero quote"><div class="hero-row"><div class="rcol"><div class="rwrap">'+ring(c.score/100,"var(--accent)")+'<div class="sc-in"><b>'+c.score+'</b><small>컨디션</small></div></div>'+lvBadge(c.score)+'</div>'+
+    '<div class="htx"><div class="tag">'+ico("spark","ico-xs")+(ai?"AI 해석":"오늘의 한 문장")+'</div><div class="one">'+esc(ai||L.head)+'</div></div></div>'+
+    '<div class="tip">'+esc(L.tip)+(L.extra?' '+esc(L.extra)+'.':"")+'</div>'+
+    '<div class="cls">'+line("수면",pv("수면"),c.sleep.score+"점","moon")+line("회복",rec,rec==null?"쌓는 중":rec<.35?"회복 부족":recOff||rec<.6?"조금 떨어짐":"평소 범위","heart")+line("활동",st==null?null:st/8000,st==null?"—":fmtN(st)+"보","foot")+'</div>';
   // 어제 대비 이유 칩
   if(y&&y.parts){const ch=c.parts.map(p=>{const q=y.parts.find(x=>x.k===p.k);if(!q)return null;const d=Math.round((p.v-q.v)*p.w);return Math.abs(d)>=2?[p.k==="최근 3일 수면"?"3일 수면":p.k,d]:null;}).filter(Boolean);
     if(ch.length)h+='<div class="why"><span class="cap">어제보다 '+(c.score-y.score>=0?"+":"")+(c.score-y.score)+'점</span>'+ch.map(([k,d])=>'<span class="wc '+(d>0?"up":"down")+'">'+k+' '+(d>0?"+":"")+d+'</span>').join("")+'</div>';}
@@ -420,7 +429,7 @@ function keyNums(){const ref=addDays(TODAY,-1);
   return r?'<div class="sec-hd"><h3>'+ico("list","ico-sm")+'주요 건강 지표</h3><span class="cap">내 30일 평소 대비</span><a class="more" href="#health">건강'+ico("chev","ico-sm")+'</a></div><div class="kns">'+r+'</div>':"";}
 function sleepMini(){const n=sleepOn(TODAY)||latestSleep();if(!n)return"";const s=SCORE.sleep(n,sleepsBefore(n.date));
   return '<a class="card mini-sleep" href="#sleep"><div class="card-hd">'+ico("moon","c-blue")+'<h3>'+(n.date===TODAY?"어젯밤 수면":shortDate(n.date)+" 수면")+'</h3><span class="pillbtn">수면 분석 보기'+ico("chev","ico-xs")+'</span></div><div class="ms"><b>'+hmHTML(n.asleep)+'</b><span class="cap">'+(s?"수면 점수 "+s.score:"")+' · '+esc(hhmmStr(n.bed))+'→'+esc(hhmmStr(n.wake))+'</span></div>'+stageBar(n)+'<svg class="wave" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 110 C120 110 170 40 260 40 S360 80 400 20 V120 H0Z"/></svg></a>';}
-function nextPlans(){const items=planItems(TODAY);const now=pad(new Date().getHours())+":"+pad(new Date().getMinutes());const up=items.filter(i=>i.time&&i.time!=="종일"&&i.time>=now).slice(0,2);
+function nextPlans(){const items=planItems(TODAY);const now=pad(new Date().getHours())+":"+pad(new Date().getMinutes());const up=items.filter(i=>/^\d{2}:\d{2}$/.test(i.time||"")&&i.time>=now).slice(0,2);   /* 2026-12-05: 시간 없는 미리 알림("—")이 'NaN시간 NaN분 뒤'로 뜨던 문제 */
   const w=weatherTile();
   let h='<div class="card"><div class="card-hd">'+ico("cal","c-blue")+'<h3>다음 일정</h3><a class="more" href="#plan">일정'+ico("chev","ico-sm")+'</a></div>';
   h+=up.length?'<div class="list">'+up.map(i=>{const[hh,mm]=i.time.split(":").map(Number);const left=hh*60+mm-(new Date().getHours()*60+new Date().getMinutes());
@@ -442,7 +451,8 @@ function renderHome(){
   applyLunchDefault();
   /* 벤토 그리드: 카드마다 메시지 하나, 크기는 중요도 순 (디자인 v3) */
   const B=(cls,html)=>html?'<div class="bx '+cls+'">'+html+'</div>':"";
-  let h=homeHeader()+'<div class="bento">'+B("b-hero",heroCard())+B("b-time",timelineCard())+B("b-sleep",sleepMini())+B("b-nums",keyNums())+B("b-todo",todoCard())+B("b-next",nextPlans())+B("b-quick",quickCard())+B("b-week",week7())+B("b-alert",alertsCard())+'</div>';
+  /* v12 순서: 몸 상태 → 자주 누르는 기록 → 지금 할 일 → 수면·7일 → 지표 → 하루 타임라인 → 일정·알림 */
+  let h=homeHeader()+'<div class="bento">'+B("b-hero",heroCard())+B("b-quick",quickCard())+B("b-todo",todoCard())+B("b-sleep",sleepMini())+B("b-week",week7())+B("b-nums",keyNums())+B("b-time",timelineCard())+B("b-next",nextPlans())+B("b-alert",alertsCard())+'</div>';
   h+='<div class="disc">건강 해석은 참고용이에요. 증상이 있거나 계속되면 진료 상담을 받아 주세요.</div>';
   $("v-home").innerHTML=h;
   bindNoticeRows($("v-home"));
@@ -465,7 +475,7 @@ function skel(n){let h="";for(let i=0;i<n;i++)h+='<div class="card skel" aria-hi
 let sleepView=null; // 수면 탭에서 보고 있는 날짜(null = 가장 최근)
 function sleepDates(){const H=S.health;return H?arr(H.sleep).map(x=>x.date).sort():[];}
 function renderSleep(){
-  const H=S.health;let h='<div class="page-title">수면</div><div class="page-sub">Apple Watch 수면 기록 · 점수는 앱이 계산해요</div>';
+  const H=S.health;let h=topBar("수면","Apple Watch 수면 기록 · 점수는 앱이 계산해요");
   if(!H||!arr(H.sleep).length){$("v-sleep").innerHTML=h+(CFG.key&&!S.loadedAt&&!S.healthErr?skel(3):'<div class="card"><div class="empty"><b>수면 데이터가 없어요</b>'+esc(syncState()[2])+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>');return;}
   const D=sleepDates();const latest=D[D.length-1];
   if(!sleepView||!D.includes(sleepView))sleepView=latest;
@@ -553,7 +563,7 @@ function sleepTips(R,bsd){const t=[];const a=avg(R.map(x=>x.asleep));
    건강
    ===================================================================== */
 function renderHealth(){
-  let h='<div class="page-title">건강</div><div class="page-sub">'+esc(syncState()[2])+'</div><div class="stack">';
+  let h=topBar("건강",esc(syncState()[2]))+'<div class="stack">';
   const H=S.health;
   if(!H&&CFG.key&&!S.loadedAt&&!S.healthErr){$("v-health").innerHTML=h+skel(2)+'<div class="sec-title">오늘 기록</div>'+logCard()+'</div>';bindLog();return;}   /* #0215: 불러오는 중과 정말 없음을 구분 */
   if(!H){$("v-health").innerHTML=h+'<div class="card"><div class="empty"><b>건강 데이터 연결 필요</b>'+esc(syncState()[2])+'</div></div><div class="sec-title">오늘 기록</div>'+logCard()+'</div>';bindLog();return;}
@@ -668,7 +678,7 @@ function noticeRow(b){
     ((str(b.sub)||str(arr(b.items)[0]))?'<div class="s">'+esc(str(b.sub)||str(arr(b.items)[0]))+'</div>':"")+'</div><div class="r">'+(str(b.date)!==TODAY?shortDate(b.date)+" ":"")+hhmm(b.createdAt)+'</div></div>';}
 function bindNoticeRows(root){root.querySelectorAll("[data-bid]").forEach(r=>r.onclick=()=>{const b=S.briefs.find(x=>String(x.id)===r.dataset.bid);if(b)openBrief(b);});}
 function renderBrief(){
-  let h='<div class="page-title">브리핑</div><div class="page-sub">아침·저녁 브리핑과 받은 알림</div>';
+  let h=topBar("브리핑","아침·저녁 브리핑과 받은 알림");
   const b=heroBrief();
   if(b){h+='<div class="card tap" id="heroOpen"><div class="card-hd"><span class="badge">'+(KIND_ICON[b.kind]||"")+" "+esc(b.kind)+'</span><span class="cap" style="flex:1">'+hhmm(b.createdAt)+'</span><span class="more">전체 보기'+ico("chev","ico-sm")+'</span></div><div class="bh" style="margin-top:0">'+esc(str(b.headline))+'</div><div class="muted">'+esc(str(b.sub))+'</div></div>';}
   h+='<div class="sec-title">받은 알림</div><div class="chips" id="filters">'+["전체","브리핑","알림","질문"].map(k=>'<button data-f="'+k+'" class="'+(filter===k?"on":"")+'">'+k+'</button>').join("")+'</div>';
@@ -716,7 +726,7 @@ function planItems(date){
   return out.sort((a,b)=>(a.time==="종일"?"00":a.time||"99").localeCompare(b.time==="종일"?"00":b.time||"99"));
 }
 function renderPlan(){
-  let h='<div class="page-title">일정</div><div class="page-sub">Apple 일정·미리 알림 백업과 브리핑 일정을 모았어요</div><div class="stack">';
+  let h=topBar("일정","Apple 일정·미리 알림 백업과 브리핑 일정을 모았어요")+'<div class="stack">';
   for(let i=0;i<7;i++){const d=addDays(TODAY,i);const it=planItems(d);if(!it.length&&i>1)continue;
     h+='<div class="card"><div class="card-hd">'+ico("cal",i===0?"c-accent":"c-blue")+'<h3>'+(i===0?"오늘":i===1?"내일":"")+" "+shortDate(d)+'</h3><span class="cap">'+it.length+'개</span></div>'+
       (it.length?'<div class="list">'+it.map(x=>'<div class="li"><div class="time">'+esc(x.time||"—")+'</div><div class="m"><div class="t">'+esc(x.title)+'</div>'+(x.sub?'<div class="s">'+esc(x.sub)+'</div>':"")+'</div></div>').join("")+'</div>':'<div class="empty" style="padding-top:0">일정 없음</div>')+'</div>';}
@@ -736,7 +746,7 @@ function renderPlan(){
    ===================================================================== */
 function renderMe(){
   const p=themePref();const[ss,scls,smsg]=syncState();
-  let h='<div class="page-title">내 정보</div><div class="page-sub">설정 · 연동 · 데이터</div><div class="stack">';
+  let h=topBar("내 정보","설정 · 연동 · 데이터")+'<div class="stack">';
   h+='<div class="card"><div class="setrow"><div class="hdr" style="padding:0"><div class="av">'+ico("user")+'</div></div><div class="m"><b>연서 씨</b><small>KORA '+APP_VER+'</small></div></div></div>';
   h+='<div class="card"><div class="card-hd">'+ico("sun","c-zap")+'<h3>화면 테마</h3></div><div class="theme3">'+[["system","시스템 설정","monitor"],["light","라이트","sun"],["dark","다크","moon"]].map(([k,l,i])=>'<button data-th="'+k+'" class="'+(p===k?"on":"")+'">'+ico(i)+l+'</button>').join("")+'</div><div class="cap" style="margin-top:10px">시스템 설정을 고르면 폰이 다크 모드로 바뀔 때 앱도 함께 바뀌어요.</div></div>';
   h+='<div class="card"><div class="card-hd">'+ico("check","c-accent")+'<h3>기록 기본값</h3></div><div class="trow"><span>평일 점심 자동 기록</span><button class="toggle '+(lunchDefOn()?"on":"")+'" id="tgLunch" aria-label="평일 점심 자동 기록"></button></div>'+
@@ -808,6 +818,7 @@ window.__chartReady=()=>refreshCharts();
 function renderTab(t){
   if(t==="home")renderHome();else if(t==="sleep")renderSleep();else if(t==="health")renderHealth();
   else if(t==="brief")renderBrief();else if(t==="plan")renderPlan();else if(t==="me")renderMe();
+  renderBadge();
   if(window.AIP)try{window.AIP.afterRender(t);}catch(e){}
 }
 function renderAll(keepScroll){const y=window.scrollY;renderTab(curTab());renderBadge();if(keepScroll)window.scrollTo(0,y);}
@@ -892,7 +903,7 @@ window.addEventListener("offline",()=>{setStatus("오프라인 · 기록은 이 
   s.addEventListener("touchend",e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0;s.style.transition="";s.style.transform="";if(dy>110)closeSheet();y0=null;});})();
 
 /* ---------- 시작 ---------- */
-applyTheme();loadCache();loadLocal();route(false);
+applyTheme();loadCache();loadLocal();renderTabbar();route(false);
 if(!CFG.key){setStatus("연결이 필요해요 · 내 정보에서 비밀번호를 넣어 주세요","off");location.hash="#me";}else{load(true);if(dirty)flush();}
 checkUpdate();
 setInterval(()=>{if(document.visibilityState==="visible"&&!dirty)load(false);},5*60000);
