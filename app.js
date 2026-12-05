@@ -3,7 +3,7 @@
    점수 계산식: docs/scoring.md 와 아래 SCORE 모듈이 같아야 한다. */
 (function(){
 "use strict";
-const APP_VER="2026-12-05-1";
+const APP_VER="2026-12-05-2";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -107,7 +107,7 @@ const mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
 const themePref=()=>ls("ys_theme")||"system";
 function applyTheme(){const p=themePref();const dark=p==="dark"||(p==="system"&&mq&&mq.matches);
   document.documentElement.setAttribute("data-theme",dark?"dark":"light");
-  $("themeColor").setAttribute("content",dark?"#111613":"#F4F1EA");
+  $("themeColor").setAttribute("content",dark?"#0C0D0D":"#E4E4E1");
   refreshCharts();}
 if(mq){const f=()=>{if(themePref()==="system")applyTheme();};mq.addEventListener?mq.addEventListener("change",f):mq.addListener(f);}
 function setTheme(p){ls("ys_theme",p);applyTheme();renderMe();}
@@ -368,7 +368,8 @@ function homeHeader(){const d=parseYmd(TODAY);const[g]=greeting();const age=heal
   const late=age!=null&&age>SYNC_LATE_H;   /* #0348: 늦었을 땐 바로 다시 불러올 수 있게 버튼으로 */
   const sync=(!navigator.onLine?'<span class="sync late">'+ico("cloud","ico-xs")+'오프라인 · 기록은 기기에 저장돼요</span>':"")+(lastHealthAt()?(late?'<button class="sync late" onclick="koraReload()">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화 · 늦어요, 다시 불러오기</button>':'<span class="sync">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화</span>'):"");
   const unread=(S.briefs||[]).filter(isUnread).length;
-  return '<header class="top home"><div class="hm"><div class="dt">'+KORA_MARK+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일</div><h1 class="gr">'+g+',<br><em>연서 씨</em></h1>'+sync+'</div>'+
+  const w=weatherTile();const wx=w&&str(w.value)?'<span class="wx">'+ico(/비|눈|흐|구름/.test(str(w.value)+str(w.note))?"cloud":"sun","ico-xs")+esc(str(w.value))+'</span>':"";
+  return '<header class="top home"><div class="hm"><div class="dt">'+KORA_MARK+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일'+wx+'</div><h1 class="gr">'+g+',<br><em>연서 씨</em></h1>'+sync+'</div>'+
     '<a class="iconbtn" href="#brief" aria-label="브리핑 알림'+(unread?" "+unread+"개 새로 옴":"")+'">'+ico("bell")+'<span class="badge-n" id="badge"></span></a><a class="iconbtn av" href="#me" aria-label="내 정보">'+ico("user")+'</a></header>';}
 /* v12: 예전 '한 문장 카드'와 '점수 카드'를 한 장으로 — 링(점수)이 먼저 보이고 옆에 이유 한 문장 */
 function heroCard(){const L=bodyLine();const ai=briefAI("condition");
@@ -806,7 +807,7 @@ function drawSleepCharts(R){
     options:baseOpts({layout:{padding:{top:16,right:30}},plugins:{legend:{display:true,position:"bottom",labels:{boxWidth:8,boxHeight:8,usePointStyle:true}},vl:R.length<=10?{stacked:true,fmt:"h"}:null,rl:{lines:[{v:7,t:"7h",c:css("--sub")}]},
       tooltip:{callbacks:{label:c=>c.dataset.label+" "+hm(c.raw*60)}}},scales:{x:{stacked:true,grid:{display:false},border:{display:false},ticks:{maxRotation:0,autoSkipPadding:8}},y:{stacked:true,grid:{color:css("--line")},border:{display:false},ticks:{callback:v=>v+"h"}}}})});
   mk("chBed",{type:"line",data:{labels:L,datasets:[{label:"잠든 시각",data:R.map(x=>{const b=bedMin(x.bed);return b==null?null:b/60;}),borderColor:css("--blue"),backgroundColor:css("--blue"),tension:.35,pointRadius:3,spanGaps:true},
-    {label:"기상 시각",data:R.map(x=>{const w=minOfDay(x.wake);return w==null?null:w/60+24;}),borderColor:css("--accent"),backgroundColor:css("--accent"),tension:.35,pointRadius:3,spanGaps:true}]},
+    {label:"기상 시각",data:R.map(x=>{const w=minOfDay(x.wake);return w==null?null:w/60+24;}),borderColor:css("--core"),backgroundColor:css("--core"),borderDash:[4,4],tension:.35,pointRadius:3,spanGaps:true}]},
     options:baseOpts({plugins:{legend:{display:true,position:"bottom",labels:{boxWidth:8,boxHeight:8,usePointStyle:true}},tooltip:{callbacks:{label:c=>c.dataset.label+" "+clockStr(c.raw*60)}}},
       scales:{x:{grid:{display:false},border:{display:false},ticks:{maxRotation:0,autoSkipPadding:8}},y:{reverse:true,beginAtZero:false,grid:{color:css("--line")},border:{display:false},ticks:{stepSize:3,callback:v=>pad(Math.round(v)%24)+"시"}}}})});
 }
