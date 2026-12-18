@@ -3,7 +3,7 @@
    점수 계산식: docs/scoring.md 와 아래 SCORE 모듈이 같아야 한다. */
 (function(){
 "use strict";
-const APP_VER="2026-12-05-1";
+const APP_VER="2026-12-18-7";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -107,7 +107,7 @@ const mq=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):null;
 const themePref=()=>ls("ys_theme")||"system";
 function applyTheme(){const p=themePref();const dark=p==="dark"||(p==="system"&&mq&&mq.matches);
   document.documentElement.setAttribute("data-theme",dark?"dark":"light");
-  $("themeColor").setAttribute("content",dark?"#111613":"#F4F1EA");
+  $("themeColor").setAttribute("content",dark?"#000000":"#FFFFFF");
   refreshCharts();}
 if(mq){const f=()=>{if(themePref()==="system")applyTheme();};mq.addEventListener?mq.addEventListener("change",f):mq.addListener(f);}
 function setTheme(p){ls("ys_theme",p);applyTheme();renderMe();}
@@ -193,10 +193,11 @@ $("sheetClose").innerHTML=ico("x","ico-sm");$("scrim").onclick=closeSheet;$("she
 /* ---------- 라우팅 (탭 6개) ---------- */
 /* 2026-12-05 v12: 탭바는 4개 + 가운데 KORA 버튼. 브리핑·내 정보는 모든 화면 머리의 종·사람 버튼으로 간다 (주소 #brief·#me는 그대로) */
 const TABS=[["home","홈","home"],["sleep","수면","moon"],["health","건강","heart"],["plan","일정","cal"],["brief","브리핑","doc"],["me","내 정보","user"]];
-const BAR=["home","sleep","kora","health","plan"];
+const BAR=["home","sleep","health","plan"];
 const ALIAS={today:"home",inbox:"brief",archive:"brief",log:"health",stats:"health"};
-function renderTabbar(){$("tabs").innerHTML=BAR.map(id=>{if(id==="kora")return '<button class="tab-kora" id="tabKora" type="button" data-state="idle" aria-label="KORA와 이야기하기"><span class="core">'+KORA_MARK+'</span><span class="pip"></span></button>';
-  const t=TABS.find(x=>x[0]===id);return '<a href="#'+id+'" data-tab="'+id+'">'+ico(t[2])+t[1]+'</a>';}).join("");
+/* v14: iOS 27처럼 — 탭 4개는 유리 캡슐, KORA는 오른쪽에 따로 떠 있는 동그란 유리 버튼 */
+function renderTabbar(){const it=id=>{const t=TABS.find(x=>x[0]===id);return '<a href="#'+id+'" data-tab="'+id+'" aria-label="'+t[1]+'">'+ico(t[2])+'<span>'+t[1]+'</span></a>';};
+  $("tabs").innerHTML=it("home")+it("sleep")+'<button class="tab-kora" id="tabKora" type="button" data-state="idle" aria-label="KORA와 이야기하기"><span class="core">'+KORA_MARK+'</span><span class="pip"></span></button>'+it("health")+it("plan");
   $("tabKora").onclick=()=>{if(window.AIP&&window.AIP.open)window.AIP.open();else location.hash="#me";};}
 /* 모든 화면 공통 머리: 제목 + 알림(브리핑) + 내 정보. 브리핑·내 정보 화면에서는 뒤로 버튼 */
 function topBar(title,sub){const t=curTab();const back=t==="brief"||t==="me";const unread=(S.briefs||[]).filter(isUnread).length;
@@ -276,18 +277,18 @@ function bodyLine(){
   const c=SCORE.condition(TODAY);const tb=targetBed(lastSleeps(7).reduce((a,x)=>a+Math.max(0,420-(x.asleep||0)),0));
   if(c.missing)return{head:"아직 오늘 몸 상태를 판단할 데이터가 없어요.",tip:"폰 잠금을 풀고 Health Auto Export를 열면 지난밤 수면이 들어와요.",facts:[],score:null};
   const n=c.night,prev=sleepsBefore(n.date).slice(0,7),pa=avg(prev.map(x=>x.asleep));const facts=[];let bad=0;
-  if(pa!=null&&prev.length>=3){const d=n.asleep-pa;facts.push(Math.abs(d)<20?"수면은 평소만큼("+hm(n.asleep)+")":"수면이 평소보다 "+hm(Math.abs(d))+" "+(d<0?"짧고":"길고"));if(d<-40)bad++;}
+  if(pa!=null&&prev.length>=3){const d=n.asleep-pa;facts.push(Math.abs(d)<20?"잠은 평소만큼("+hm(n.asleep)+") 잤고":"잠은 평소보다 "+hm(Math.abs(d))+" "+(d<0?"짧았고":"길었고"));if(d<-40)bad++;}
   else facts.push("지난밤 "+hm(n.asleep)+" 잤고");
   const ref=addDays(TODAY,-1);const h=vsBase("HRV",ref),r=vsBase("안정심박",ref);
-  const rec=[];if(h&&/낮음/.test(h.st)){rec.push("HRV가 평소보다 낮아요");bad++;}if(r&&/높음/.test(r.st)){rec.push("안정심박이 평소보다 "+Math.round(r.y-r.b.med)+"bpm 높아요");bad++;}
-  facts.push(rec.length?rec.join(", "):(h||r)?"회복 지표(HRV·안정심박)는 평소 범위예요":"회복 지표는 아직 쌓이는 중이에요");
-  const y=dayData(ref);if(y&&y.alcohol.lv>=2)facts.push("어제 술을 마신 영향이 남아 있을 수 있어요");
+  const rec=[];if(h&&/낮음/.test(h.st)){rec.push("HRV가 평소보다 낮아요");bad++;}if(r&&/높음/.test(r.st)){rec.push("안정 심박이 평소보다 "+Math.round(r.y-r.b.med)+"bpm 높아요");bad++;}
+  facts.push(rec.length?rec.join(", "):(h||r)?"회복 지표(HRV·안정 심박)는 평소 범위예요":"회복 지표는 아직 기준을 쌓는 중이에요");
+  const y=dayData(ref);if(y&&y.alcohol.lv>=2)facts.push("어제 마신 술 영향이 남아 있을 수 있어요");
   const s=c.score;let tip;
-  if(s>=70&&!bad)tip="오늘은 평소 강도로 운동해도 괜찮은 날이에요.";
-  else if(s>=55)tip="무리하지 않는 선에서 평소처럼 지내면 돼요. 카페인은 오후 2시 전까지만요.";
-  else if(s>=40)tip="강한 운동보다 가벼운 걷기·스트레칭이 맞아요. 오늘은 "+tb.bed+" 전에 자는 걸 목표로 해요.";
-  else tip="오늘은 쉬어 가는 날이에요. 일정은 꼭 필요한 것만, 취침은 "+tb.bed+" 전으로 잡아요.";
-  return{head:facts.slice(0,2).join(" ")+".",tip,facts,score:s,c,extra:facts[2]||""};
+  if(s>=70&&!bad)tip="회복이 잘 됐어요. 평소 강도로 운동해도 괜찮은 날이에요.";
+  else if(s>=55)tip="평소처럼 지내되 무리는 피해요. 카페인은 오후 2시 전까지만.";
+  else if(s>=40)tip="강한 운동보다 가벼운 걷기·스트레칭이 맞아요. 오늘은 "+tb.bed+" 전에 눕는 게 목표예요.";
+  else tip="쉬어 가는 날이에요. 꼭 필요한 일만 하고 "+tb.bed+" 전에 누워요.";
+  return{head:facts.slice(0,2).join(", ").replace(/고,/,"고")+".",tip,facts,score:s,c,extra:facts[2]||""};
 }
 
 /* ---------- 점심 기본값 (평일·공휴일 제외, 설정에서 끄거나 장소 변경) ---------- */
@@ -364,12 +365,104 @@ const PICKERS={cond:["컨디션 · 기분",condPicker],alc:["술",alcPicker],sup
    홈 — 시안 D(하루 타임라인) + A(오늘의 한 문장)
    ===================================================================== */
 /* KORA 로고 마크 (원본 비율 그대로, 색은 테마를 따름) */
-function homeHeader(){const d=parseYmd(TODAY);const[g]=greeting();const age=healthAge();
-  const late=age!=null&&age>SYNC_LATE_H;   /* #0348: 늦었을 땐 바로 다시 불러올 수 있게 버튼으로 */
-  const sync=(!navigator.onLine?'<span class="sync late">'+ico("cloud","ico-xs")+'오프라인 · 기록은 기기에 저장돼요</span>':"")+(lastHealthAt()?(late?'<button class="sync late" onclick="koraReload()">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화 · 늦어요, 다시 불러오기</button>':'<span class="sync">'+ico("refresh","ico-xs")+esc(String(lastHealthAt()).slice(11,16)||"")+' 동기화</span>'):"");
+/* =====================================================================
+   v15 "AURORA GLASS" 홈 (2026-12-18)
+   · 맨 위: 인사 → 오늘 상태(준비도 + 링 3개 + 한 줄 판단 + 할 일 하나)
+   · 그다음: 다음 할 일 → 지표 타일 4개 → 오늘 일정·알림 → 기록 → 7일 흐름
+   · 숫자는 모두 기존 SCORE·건강 데이터에서 계산한 값만 쓴다
+   ===================================================================== */
+function homeHeader(){const d=parseYmd(TODAY);const[g]=greeting();const age=healthAge();const late=age!=null&&age>SYNC_LATE_H;
   const unread=(S.briefs||[]).filter(isUnread).length;
-  return '<header class="top home"><div class="hm"><div class="dt">'+KORA_MARK+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일</div><h1 class="gr">'+g+',<br><em>연서 씨</em></h1>'+sync+'</div>'+
-    '<a class="iconbtn" href="#brief" aria-label="브리핑 알림'+(unread?" "+unread+"개 새로 옴":"")+'">'+ico("bell")+'<span class="badge-n" id="badge"></span></a><a class="iconbtn av" href="#me" aria-label="내 정보">'+ico("user")+'</a></header>';}
+  const sync=!navigator.onLine?'<span class="sync late">'+ico("cloud","ico-xs")+'오프라인 · 기록은 기기에 저장돼요</span>':
+    late?'<button class="sync late" onclick="koraReload()">'+ico("refresh","ico-xs")+'건강 데이터가 '+Math.round(age)+'시간째 안 들어왔어요 · 다시 불러오기</button>':"";
+  return '<header class="top home g15"><h1 class="page-title">오늘</h1>'+
+    '<a class="iconbtn" href="#brief" aria-label="브리핑 알림'+(unread?" "+unread+"개 새로 옴":"")+'">'+ico("bell")+'<span class="badge-n" id="badge"></span></a><a class="iconbtn av" href="#me" aria-label="내 정보">'+ico("user")+'</a></header>'+
+    '<div class="page-sub">'+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WEEK[d.getDay()]+'요일 · '+g+', 연서 씨'+(lastHealthAt()&&!late?' · '+esc(String(lastHealthAt()).slice(11,16))+' 동기화':'')+'</div>'+(sync?'<div class="sync-row">'+sync+'</div>':"");}
+/* 겹친 링(가장 바깥이 첫 번째) */
+function rings3(list){const S0=132,cx=66,w=11,gap=4;let r=cx-w/2-1;
+  return '<svg class="r3" viewBox="0 0 '+S0+' '+S0+'" aria-hidden="true">'+list.map(([v,c])=>{const C=2*Math.PI*r,off=C*(1-clamp(v==null?0:v,0,1));
+    const o='<circle cx="'+cx+'" cy="'+cx+'" r="'+r.toFixed(1)+'" class="tk" style="stroke:'+c+'"/><circle cx="'+cx+'" cy="'+cx+'" r="'+r.toFixed(1)+'" class="vl" style="stroke:'+c+'" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'"/>';r-=w+gap;return o;}).join("")+'</svg>';}
+function heroState(){const L=bodyLine();
+  if(L.score==null)return '<div class="g-hero empty"><div class="eyebrow">'+ico("spark","ico-xs")+'오늘 몸 상태</div><div class="g-line">'+esc(L.head)+'</div><div class="g-tip">'+esc(L.tip)+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>';
+  const c=L.c,l=lv5(c.score);const y=SCORE.condition(addDays(TODAY,-1));
+  const pv=k=>{const p=c.parts.find(x=>x.k===k);return p?p.v:null;};
+  const rec=avg([pv("HRV"),pv("안정심박")]);const st=metric(TODAY,"걸음");
+  const recTxt=rec==null?"쌓는 중":rec<.35?"부족":rec<.6?"조금 낮음":"평소 범위";
+  document.documentElement.dataset.mood=c.score>=70?"good":c.score>=55?"ok":"care";
+  const d=y&&y.score!=null?c.score-y.score:null;
+  const R=88,C=2*Math.PI*R,v=clamp(c.score/100,0,1),ang=(v*360).toFixed(1);
+  return '<a class="g-hero" href="#health">'+
+    '<div class="g-quote">'+esc(briefAI("condition")||L.head)+'</div>'+
+    '<div class="dial" style="--C:'+C.toFixed(1)+';--off:'+(C*(1-v)).toFixed(1)+';--ang:'+ang+'deg"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="trk" cx="110" cy="110" r="'+R+'"/><circle class="disc" cx="110" cy="110" r="74"/>'+
+      '<circle class="arc" cx="110" cy="110" r="'+R+'" stroke-dasharray="'+C.toFixed(1)+'"/><g class="knob"><circle cx="'+(110+R)+'" cy="110" r="8"/></g></svg>'+
+      '<div class="dial-in"><b>'+c.score+'</b><small>준비도 · '+l[1]+'</small></div></div>'+
+    (d!=null?'<div class="g-delta">어제보다 '+(d>0?"+":"")+d+'점</div>':"")+
+    '<div class="g-legend"><div><small>수면 점수</small><b>'+c.sleep.score+'</b></div><div><small>회복</small><b>'+recTxt+'</b></div><div><small>오늘 걸음</small><b>'+(st==null?"—":fmtN(st))+'</b></div></div>'+
+    '<div class="g-tip">'+ico("bulb","ico-sm")+'<span>'+esc(L.tip)+'</span></div></a>';}
+/* 다음 할 일 (시간대별, 최대 3개) */
+function actions(){const hr=new Date().getHours();const L=bodyLine();const out=[];const stT=metric(TODAY,"걸음");
+  const tb=targetBed(lastSleeps(7).reduce((a,x)=>a+Math.max(0,420-(x.asleep||0)),0));
+  const yd=dayData(addDays(TODAY,-1));if(hr<18&&yd&&yd.alcohol&&(yd.alcohol.lv>=2||yd.alcohol.lv===-1)&&today.water<8)out.push(["drop","water","어제 술을 마셨으니 물을 평소보다 2잔 더"]);
+  if(hr<11){if(!today.water)out.push(["drop","water","일어나서 물 한 잔부터"]);if(L.score!=null&&L.score<55)out.push(["run","act","운동은 가벼운 걷기·스트레칭으로"]);if(today.coffee>=2)out.push(["cup","caf","커피 "+today.coffee+"잔째 · 오늘은 여기까지"]);}
+  else if(hr<14){if(isWorkday(TODAY)&&(!today.lunch||today.lunch===lunchPlace()))out.push(["check","rec","점심이 "+lunchPlace()+"이 아니었다면 바꿔 두기"]);out.push(["foot","act","점심 먹고 10분 걷기"+(stT!=null?" · 지금 "+fmtN(stT)+"걸음":"")]);}
+  else if(hr<18){if(today.coffee>0)out.push(["cup","caf","이제 카페인은 그만 · 밤잠을 위해"]);if(today.water<5)out.push(["drop","water","물 "+(6-today.water)+"잔 더 마시기"]);}
+  else if(hr<21){if(stT!=null&&stT<8000){const r=8000-stT;out.push(["foot","act","8,000걸음까지 "+fmtN(r)+" · 약 "+Math.ceil(r/110)+"분 걷기"]);}if(!today.condition.length)out.push(["smile","rec","오늘 컨디션·기분 기록하기"]);}
+  else{out.push(["moon","sleep",tb.bed+"에 눕기 · 30분 전부터 화면 밝기 낮추기"]);if(!today.condition.length)out.push(["smile","rec","자기 전 컨디션 한 번 눌러 두기"]);}
+  if(!out.length)return"";
+  return '<div class="g-card"><div class="g-hd"><h3>지금 할 일</h3><span class="cap">'+(hr<11?"아침":hr<14?"점심":hr<18?"오후":hr<21?"저녁":"밤")+' 기준</span></div><div class="acts">'+out.slice(0,3).map(([i,c,t])=>'<div class="act" style="--c:var(--c-'+c+')"><span class="ai2">'+ico(i,"ico-sm")+'</span><span>'+esc(t)+'</span></div>').join("")+'</div></div>';}
+function tileHd(c,icon,name,info){return '<div class="t-hd" style="--c:var(--c-'+c+')"><span class="t-ic">'+ico(icon,"ico-sm")+'</span><span class="t-nm">'+name+'</span>'+(info?'<button class="t-i" data-info="'+info+'" aria-label="'+name+' 설명">i</button>':"")+'</div>';}
+function tiles(){const out=[];const ref=addDays(TODAY,-1);
+  const n=sleepOn(TODAY)||latestSleep();
+  if(n){const prev=sleepsBefore(n.date).slice(0,7);const pa=avg(prev.map(x=>x.asleep));const d=pa!=null&&prev.length>=3?n.asleep-pa:null;const tot=(n.deep||0)+(n.core||0)+(n.rem||0)+(n.awakeMin||0);
+    const seg=(v,c)=>v?'<i style="flex:'+v+';background:var('+c+')"></i>':"";
+    out.push('<a class="tile" href="#sleep" style="--c:var(--c-sleep)">'+tileHd("sleep","moon","수면","sleep")+'<div class="t-v">'+hmHTML(n.asleep)+'</div>'+(tot?'<div class="t-stg">'+seg(n.deep,"--deep")+seg(n.core,"--core")+seg(n.rem,"--rem")+seg(n.awakeMin,"--awake")+'</div>':"")+
+      '<div class="t-n">'+(d==null?esc(hhmmStr(n.bed))+" – "+esc(hhmmStr(n.wake)):Math.abs(d)<15?"평소와 비슷":"평소보다 "+hm(Math.abs(d))+" "+(d>0?"더":"덜"))+'</div></a>');}
+  const st=metric(TODAY,"걸음");
+  if(st!=null){const v=days7("걸음");const mx=Math.max(8000,...v.filter(x=>x!=null));
+    out.push('<a class="tile" href="#health" style="--c:var(--c-act)">'+tileHd("act","foot","걸음")+'<div class="t-v">'+fmtN(st)+'</div><div class="t-bars">'+v.map((x,i)=>'<i class="'+(i===6?"now":"")+'" style="height:'+(x==null?4:Math.max(8,x/mx*100))+'%"></i>').join("")+'</div><div class="t-n">목표 8,000 중 '+Math.round(st/80)+'%</div></a>');}
+  const rh=metric(ref,"안정심박"),hv=metric(ref,"HRV");
+  if(rh!=null||hv!=null){const vr=vsBase("안정심박",ref),vh=vsBase("HRV",ref);
+    const pill=(v,goodUp)=>!v?'<em class="pl">기준 쌓는 중</em>':v.st==="평소 범위"?'<em class="pl ok">평소</em>':'<em class="pl '+((/높음/.test(v.st))===goodUp?"ok":"bad")+'">'+v.st+'</em>';
+    out.push('<a class="tile" href="#health" style="--c:var(--c-heart)">'+tileHd("heart","heart","심장","rhr")+'<div class="t-two"><div><small>안정 심박</small><b>'+(rh==null?"—":Math.round(rh))+'<i>bpm</i></b>'+pill(vr,false)+'</div><div><small>HRV</small><b>'+(hv==null?"—":Math.round(hv))+'<i>ms</i></b>'+pill(vh,true)+'</div></div><div class="t-n">어제 하루 기준</div></a>');}
+  out.push('<div class="tile" style="--c:var(--c-water)">'+tileHd("water","drop","물·카페인")+'<div class="t-cnt"><button data-act="water+" aria-label="물 한 잔 더하기, 꾹 누르면 빼기"><b>'+today.water+'</b><small>/8 잔 물</small></button><button data-act="coffee+" style="--c:var(--c-caf)" aria-label="커피 한 잔 더하기, 꾹 누르면 빼기"><b>'+today.coffee+'</b><small>잔 커피</small></button></div><div class="t-drops">'+Array.from({length:8},(_,i)=>'<i class="'+(i<today.water?"on":"")+'"></i>').join("")+'</div><div class="t-n">누르면 +1 · 꾹 누르면 −1</div></div>');
+  return '<div class="tiles2">'+out.join("")+'</div>';}
+/* 오늘 일정·알림: 남은 일정 + 날씨 + 중요한 알림 + 최근 브리핑 한 줄 */
+function todayCard(){const items=planItems(TODAY);const nowM=new Date().getHours()*60+new Date().getMinutes();
+  const up=items.filter(i=>/^\d{2}:\d{2}$/.test(i.time||"")&&minOfDay(i.time)>=nowM).slice(0,3);const w=weatherTile();
+  const b=morningBrief();const al=b?arr(b.alerts).map(str):[];const hb=heroBrief();
+  let h='<div class="g-card"><div class="g-hd"><h3>오늘 일정</h3><a class="more" href="#plan">전체'+ico("chev","ico-xs")+'</a></div>';
+  if(w)h+='<div class="wx">'+ico(/비|눈|흐/.test(str(w.value)+str(w.note))?"cloud":"sun","ico-sm")+'<b>'+esc(str(w.value))+'</b><span>'+esc(str(w.note))+'</span></div>';
+  h+=up.length?'<div class="tl2">'+up.map(i=>{const left=minOfDay(i.time)-nowM;return '<div class="r"><span class="tm">'+esc(i.time)+'</span><span class="dt2"></span><div><b>'+esc(i.title)+'</b><small>'+(left<60?left+"분 뒤":Math.floor(left/60)+"시간 "+(left%60?left%60+"분 ":"")+"뒤")+(i.sub?" · "+esc(i.sub):"")+'</small></div></div>';}).join("")+'</div>':'<div class="cap">오늘 남은 일정이 없어요.</div>';
+  if(al.length)h+=al.slice(0,2).map(a=>'<div class="g-alert">'+ico("bell","ico-sm")+'<span>'+esc(noEmo(a))+'</span></div>').join("");
+  if(hb)h+='<button class="g-brief" data-bid="'+esc(bidOf(hb))+'"><span class="k">'+esc(hb.kind)+' 브리핑 · '+hhmm(hb.createdAt)+'</span><b>'+esc(str(hb.headline))+'</b>'+ico("chev","ico-sm")+'</button>';
+  return h+'</div>';}
+function logQuick(){const a=today.alcohol;
+  const q=(p,icon,lab,val,on)=>'<button class="qk'+(on?" on":"")+'" data-act="picker" data-p="'+p+'"><span class="qi">'+icon+'</span><b>'+lab+'</b><small>'+val+'</small></button>';
+  return '<div class="g-card"><div class="g-hd"><h3>오늘 기록</h3><span class="cap" id="savedNote">'+esc(savedMsg)+'</span></div><div class="qgrid q4">'+
+    q("cond",ico("smile"),"컨디션",today.condition.length||today.mood.length?[today.condition.map(n=>COND[n-1][2]).join("·"),today.mood.join("·")].filter(Boolean).join(" / "):"기록 전",today.condition.length+today.mood.length>0)+
+    q("work",ico("run"),"운동",today.workout.length?today.workout.join("·"):"없음",today.workout.length>0)+
+    q("supp",ico("pill"),"영양제",today.supplement.length?today.supplement.length+"개":"안 먹음",today.supplement.length>0)+
+    q("alc",ico("glass"),"술",alcText(a)||"안 마심",a.lv!==0)+'</div></div>';}
+function days7(k,endOffset){const o=[];for(let i=6;i>=0;i--)o.push(metric(addDays(TODAY,-i-(endOffset||0)),k));return o;}
+
+/* ---------- 지표 설명 (탭하면 시트로) — 일반적으로 알려진 내용만, 진단 아님 ---------- */
+const INFO={
+  sleep:["수면","Apple Watch가 잰 실제로 잠든 시간이에요. 침대에 누워 있던 시간과는 달라요.",
+    ["깊은 수면: 몸이 회복되는 단계예요. 밤 앞부분에 많아요.","REM 수면: 꿈을 많이 꾸는 단계로 기억·감정 정리와 관련 있어요. 새벽 쪽에 많아요.","얕은(코어) 수면: 밤의 대부분을 차지하는 단계예요.","짧게 깨는 건 누구에게나 흔해요."],
+    "성인은 하루 7시간 이상 자는 걸 권장해요. KORA 수면 점수는 길이·효율·회복 수면·연속성·규칙성으로 계산해요."],
+  rhr:["안정 시 심박수","가만히 쉬고 있을 때 1분 동안 심장이 뛰는 횟수예요.",
+    ["일반 성인은 보통 60~100bpm이에요. 운동을 꾸준히 하면 더 낮게 나오기도 해요.","수면 부족·음주·스트레스·감기 기운이 있으면 평소보다 올라가요."],
+    "KORA는 숫자 자체보다 내 최근 30일 평소와 비교해서 봐요."],
+  hrv:["심박 변이도 (HRV)","심장이 뛰는 간격이 박동마다 얼마나 미세하게 달라지는지예요. Apple Watch는 ms 단위로 재요.",
+    ["사람마다 차이가 아주 커서 남과 비교하는 숫자가 아니에요.","내 평소보다 높으면 회복이 잘 된 편, 낮으면 피로·스트레스·음주·컨디션 저하 신호일 수 있어요.","하루하루 흔들림이 커서 며칠 흐름으로 보는 게 좋아요."],
+    "KORA는 내 최근 30일 중 가운데 50%를 '평소 범위'로 잡아요."],
+  spo2:["혈중 산소","피 속 적혈구가 산소를 얼마나 싣고 있는지 비율이에요.",["대부분 95~100% 사이예요.","손목 위치·움직임에 따라 측정값이 흔들릴 수 있어요."],"Apple Watch 측정은 의료 진단용이 아니에요."],
+  resp:["수면 중 호흡수","잘 때 1분에 숨 쉬는 횟수예요.",["성인 안정 시 보통 12~20회예요.","평소보다 갑자기 늘면 몸 상태 변화의 신호일 수 있어요."],"내 평소와 비교해서 보는 게 좋아요."],
+  vo2:["심폐 체력 (VO₂max)","운동할 때 몸이 쓸 수 있는 최대 산소량으로, 심폐 체력을 보여 주는 지표예요.",["단위는 mL/kg/min이에요.","유산소 운동을 꾸준히 하면 서서히 올라가요."],"Apple Watch는 야외 걷기·달리기 기록으로 추정해요."],
+  ready:["준비도 (컨디션 점수)","오늘 몸이 얼마나 회복됐는지 KORA가 계산한 점수예요.",["수면 점수 35% + HRV 25% + 안정 심박 25% + 최근 3일 수면 15%","HRV·안정 심박은 내 최근 30일 평소와 비교해요.","없는 항목은 빼고 나머지 비율로 다시 나눠요."],"85 이상 매우 좋음 · 70 이상 좋음 · 55 이상 보통 · 40 이상 주의 · 그 아래 쉬어가기"]};
+function infoHTML(k){const x=INFO[k];if(!x)return"";
+  return '<div class="info"><p class="lead">'+esc(x[1])+'</p><ul>'+x[2].map(t=>'<li>'+esc(t)+'</li>').join("")+'</ul><div class="cap">'+esc(x[3])+'</div><div class="cap" style="margin-top:10px">일반적인 건강 정보예요. 증상이 있거나 걱정되면 진료 상담을 받아 주세요.</div></div>';}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-info]");if(!b)return;e.preventDefault();e.stopPropagation();openSheet(INFO[b.dataset.info][0],infoHTML(b.dataset.info));},true);
 /* v12: 예전 '한 문장 카드'와 '점수 카드'를 한 장으로 — 링(점수)이 먼저 보이고 옆에 이유 한 문장 */
 function heroCard(){const L=bodyLine();const ai=briefAI("condition");
   if(L.score==null)return '<div class="hero quote empty-hero"><div class="tag">'+ico("spark","ico-xs")+'오늘의 몸 상태</div><div class="one">'+esc(L.head)+'</div><div class="tip">'+esc(L.tip)+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>';
@@ -449,10 +542,8 @@ function dayDetail(d){const x=dayData(d)||blankDay(d);const c=SCORE.condition(d)
 document.addEventListener("click",e=>{const b=e.target.closest(".wd[data-day]");if(b)openSheet(korDate(b.dataset.day),dayDetail(b.dataset.day));});
 function renderHome(){
   applyLunchDefault();
-  /* 벤토 그리드: 카드마다 메시지 하나, 크기는 중요도 순 (디자인 v3) */
   const B=(cls,html)=>html?'<div class="bx '+cls+'">'+html+'</div>':"";
-  /* v12 순서: 몸 상태 → 자주 누르는 기록 → 지금 할 일 → 수면·7일 → 지표 → 하루 타임라인 → 일정·알림 */
-  let h=homeHeader()+'<div class="bento">'+B("b-hero",heroCard())+B("b-quick",quickCard())+B("b-todo",todoCard())+B("b-sleep",sleepMini())+B("b-week",week7())+B("b-nums",keyNums())+B("b-time",timelineCard())+B("b-next",nextPlans())+B("b-alert",alertsCard())+'</div>';
+  let h=homeHeader()+'<div class="bento g15">'+B("b-hero",heroState())+'<div class="hero quote g-askslot"></div>'+B("b-todo",actions())+B("b-tiles",tiles())+B("b-next",todayCard())+B("b-quick",logQuick())+B("b-time",timelineCard())+B("b-week",week7())+'</div>';
   h+='<div class="disc">건강 해석은 참고용이에요. 증상이 있거나 계속되면 진료 상담을 받아 주세요.</div>';
   $("v-home").innerHTML=h;
   bindNoticeRows($("v-home"));
@@ -475,7 +566,7 @@ function skel(n){let h="";for(let i=0;i<n;i++)h+='<div class="card skel" aria-hi
 let sleepView=null; // 수면 탭에서 보고 있는 날짜(null = 가장 최근)
 function sleepDates(){const H=S.health;return H?arr(H.sleep).map(x=>x.date).sort():[];}
 function renderSleep(){
-  const H=S.health;let h=topBar("수면","Apple Watch 수면 기록 · 점수는 앱이 계산해요");
+  const H=S.health;let h=topBar("수면","Apple Watch 기록 · 점수는 KORA가 계산해요");
   if(!H||!arr(H.sleep).length){$("v-sleep").innerHTML=h+(CFG.key&&!S.loadedAt&&!S.healthErr?skel(3):'<div class="card"><div class="empty"><b>수면 데이터가 없어요</b>'+esc(syncState()[2])+'</div><button class="btn-sub" onclick="koraReload()">'+ico("refresh","ico-sm")+' 지금 다시 불러오기</button></div>');return;}
   const D=sleepDates();const latest=D[D.length-1];
   if(!sleepView||!D.includes(sleepView))sleepView=latest;
@@ -486,7 +577,7 @@ function renderSleep(){
   // 날짜 이동 + 점수
   const prev=sleepsBefore(n.date).slice(0,7);const pa=avg(prev.map(x=>x.asleep));
   h+='<div class="card"><div class="dnav"><button id="sPrev" aria-label="이전 밤"'+(i<=0?" disabled":"")+'>'+ico("chev","ico-sm flip")+'</button><b>'+(n.date===TODAY?"어젯밤":shortDate(addDays(n.date,-1))+" 밤")+'</b><button id="sNext" aria-label="다음 밤"'+(i>=D.length-1?" disabled":"")+'>'+ico("chev","ico-sm")+'</button></div>'+
-     '<div class="sleep-hero"><div class="rwrap">'+ring(s?s.score/100:0,"var(--blue)")+'<div class="sc-in"><b>'+(s?s.score:"—")+'</b><small>수면 점수</small></div></div>'+
+     '<div class="sleep-hero"><div class="rwrap">'+ring(s?s.score/100:0,"var(--c-sleep)")+'<div class="sc-in"><b>'+(s?s.score:"—")+'</b><small>수면 점수</small></div></div>'+
      '<div class="r"><div class="big">'+hmHTML(n.asleep)+'</div>'+(pa!=null&&prev.length>=3?'<div class="cap">최근 평균 '+hm(pa)+' '+deltaHTML((n.asleep-pa),"분",true)+'</div>':"")+
      '<div class="cap">'+esc(hhmmStr(n.bed))+' 잠듦 → '+esc(hhmmStr(n.wake))+' 기상</div>'+(s?'<span class="badge '+SCORE.label(s.score)[1]+'">'+SCORE.label(s.score)[0]+'</span>':"")+'</div></div>'+
      stageBar(n)+stagePct(n)+(sleepView!==latest?'<button class="lnk back-latest" id="sLatest">'+ico("chev","ico-sm")+' 최근 밤으로</button>':"")+'</div>';
@@ -502,7 +593,7 @@ function renderSleep(){
     '<div><small>침대에 있던 시간</small><b>'+hm(n.inBed)+'</b></div><div><small>실제로 잔 시간</small><b>'+hm(n.asleep)+'</b></div>'+
     '<div><small>수면 효율</small><b>'+(eff?Math.round(eff*100)+"%":"—")+'</b>'+(eff?'<span class="cap">'+(eff>=.85?"좋음 (85% 이상)":eff>=.75?"보통":"낮음 · 누워 있는 시간 줄이기")+'</span>':"")+'</div><div><small>'+(n.awakeCount!=null?"깬 횟수":"중간에 깬 시간")+'</small><b>'+(n.awakeCount!=null?n.awakeCount+"번 · "+hm(n.awakeMin):hm(n.awakeMin))+'</b></div></div></div>';
   // 점수 구성
-  if(s)h+='<div class="card"><div class="card-hd">'+ico("list","c-accent")+'<h3>점수 구성</h3></div><div class="pbars">'+s.parts.map(p=>'<div class="pb"><div class="t"><span>'+p.k+'</span><b>'+Math.round(p.v*p.w)+'<small> / '+p.w+'</small></b></div><div class="bar"><i style="width:'+Math.round(clamp(p.v,0,1)*100)+'%"></i></div></div>').join("")+'</div><div class="cap" style="margin-top:10px">없는 항목은 빼고 나머지로 100점을 다시 나눠요.</div></div>';
+  if(s)h+='<div class="card"><div class="card-hd">'+ico("list","c-accent")+'<h3>점수 구성</h3><button class="t-i" data-info="sleep" aria-label="수면 설명">i</button></div><div class="pbars">'+s.parts.map(p=>'<div class="pb"><div class="t"><span>'+p.k+'</span><b>'+Math.round(p.v*p.w)+'<small> / '+p.w+'</small></b></div><div class="bar"><i style="width:'+Math.round(clamp(p.v,0,1)*100)+'%"></i></div></div>').join("")+'</div><div class="cap" style="margin-top:10px">없는 항목은 빼고 나머지로 100점을 다시 나눠요.</div></div>';
   // 추세
   h+='<div class="sec-title">추세 <span class="seg" id="sRange"><button data-r="7">7일</button><button data-r="30">30일</button></span></div>';
   h+='<div class="card"><div class="card-hd"><h3>단계별 수면 시간</h3></div><div class="chartbox"><canvas id="chSleep"></canvas></div></div>';
@@ -569,8 +660,9 @@ function renderHealth(){
   if(!H){$("v-health").innerHTML=h+'<div class="card"><div class="empty"><b>건강 데이터 연결 필요</b>'+esc(syncState()[2])+'</div></div><div class="sec-title">오늘 기록</div>'+logCard()+'</div>';bindLog();return;}
   h+=signalCard()+stepCard()+heartCard();
   const ref=addDays(TODAY,-1);const pre=addDays(TODAY,-2);
+  const MI={"혈중산소":"spo2","호흡수":"resp","VO2max":"vo2"};
   const M=(k,name,unit,icon,cls,goodUp,digits,note)=>{const v=metric(ref,k),pv=metric(pre,k);if(v==null)return"";
-    return '<div class="metric"><div class="lb"><span class="'+cls+'">'+ico(icon,"ico-sm")+'</span>'+name+'</div><div class="v">'+(digits?(Math.round(v*10)/10):fmtN(v))+'<small>'+unit+'</small></div><div class="n">'+(pv!=null&&Math.round((v-pv)*10)!==0?deltaHTML(v-pv,"",goodUp,digits):'<span class="cap">'+(note||"그 전날과 같음")+'</span>')+'</div></div>';};
+    return '<div class="metric"><div class="lb"><span class="'+cls+'">'+ico(icon,"ico-sm")+'</span>'+name+(MI[k]?'<button class="t-i" data-info="'+MI[k]+'" aria-label="설명">i</button>':"")+'</div><div class="v">'+(digits?(Math.round(v*10)/10):fmtN(v))+'<small>'+unit+'</small></div><div class="n">'+(pv!=null&&Math.round((v-pv)*10)!==0?deltaHTML(v-pv,"",goodUp,digits):'<span class="cap">'+(note||"그 전날과 같음")+'</span>')+'</div></div>';};
   const cat=(title,icon,cls,body)=>body?'<div class="card"><div class="card-hd">'+ico(icon,cls)+'<h3>'+title+'</h3><span class="cap">어제 · 그 전날 대비</span></div><div class="metrics">'+body+'</div></div>':"";
   h+=cat("활동","run","c-step",M("활동에너지","활동량","kcal","zap","c-zap",true)+M("운동시간","운동 시간","분","run","c-accent",true)+M("거리","이동 거리","km","foot","c-step",true,true)+M("스탠드시간","서 있던 시간","분","clock","c-blue",true));
   h+=cat("호흡·산소","lungs","c-blue",M("혈중산소","혈중 산소","%","drop","c-blue",true,true)+M("호흡수","수면 중 호흡수","회/분","lungs","c-blue",undefined,true)+M("VO2max","심폐 체력(VO₂max)","","run","c-accent",true,true,"최근 측정"));
@@ -588,7 +680,7 @@ function signalCard(){const L=bodyLine();const n=sleepOn(TODAY)||latestSleep();c
   return '<div class="card"><div class="one sm">'+esc(L.head)+'</div><div class="tip">'+esc(L.tip)+'</div><div class="sigs">'+
     sig("수면",!s?"n":s.score>=70?"g":s.score>=55?"y":"r",s?s.score+"점":"—")+
     sig("심장",!r&&!hv?"n":heartBad?"y":"g",!r&&!hv?"—":heartBad?"살펴보기":"평소 범위")+
-    sig("활동",st==null?"n":st>=8000?"g":st>=5000?"y":"r",st==null?"—":fmtN(st)+"보")+
+    sig("어제 걸음",st==null?"n":st>=8000?"g":st>=5000?"y":"r",st==null?"—":fmtN(st)+"보")+
     sig("수분",today.water>=8?"g":today.water>=4?"y":"r",today.water+"/8잔")+
     sig("영양제",!mySupps().length?"n":today.supplement.length>=mySupps().length?"g":today.supplement.length?"y":"r",today.supplement.length+"/"+mySupps().length)+'</div></div>';}
 /* 걸음: 최근 7일 막대 + 오늘 큰 숫자 */
@@ -610,7 +702,8 @@ function heartCard(){const ref=addDays(TODAY,-1);
       return gen+" 내 30일 평소("+m+")와 비교하면 "+(v.st==="평소 범위"?"비슷해서 안정적이에요.":/높음/.test(v.st)?Math.abs(y-m)+"bpm 높아요. 피로·수면 부족·음주·스트레스가 있으면 이렇게 올라가요.":Math.abs(y-m)+"bpm 낮아요. 잘 쉬었을 때 이렇게 내려가요.");},
     "HRV":(v)=>"HRV는 사람마다 차이가 커서 내 평소와만 비교해요. 내 평소("+Math.round(v.b.q1)+"~"+Math.round(v.b.q3)+"ms)보다 "+(v.st==="평소 범위"?"벗어나지 않아 회복 상태가 무난해요.":/낮음/.test(v.st)?"낮아요. 몸이 아직 회복 중이라는 신호일 수 있어요.":"높아요. 회복이 잘된 편이에요."),
     "걷기심박":(v)=>"걸을 때 심박은 걷는 속도·경사에 따라 달라져요. 내 평소("+Math.round(v.b.q1)+"~"+Math.round(v.b.q3)+"bpm)"+(v.st==="평소 범위"?" 안이에요.":/높음/.test(v.st)?"보다 높아요. 빨리 걸었거나 피곤한 날일 수 있어요.":"보다 낮아요.")};
-  const rows=[["안정심박","안정 시 심박","bpm",false,"heart"],["HRV","심박 변이도 (HRV)","ms",true,"pulse"],["걷기심박","걸을 때 심박","bpm",null,"foot"]].map(([k,n,u,up,ic])=>{
+  const INFK={"안정심박":"rhr","HRV":"hrv"};
+  const rows=[["안정심박","안정 시 심박","bpm",false,"heart"],["HRV","심박 변이도 (HRV)","ms",true,"pulse"],["걷기심박","걸을 때 심박","bpm",null,"foot"]].map(([k,n0,u,up,ic])=>{const n=n0+(INFK[k]?'<button class="t-i" data-info="'+INFK[k]+'" aria-label="설명">i</button>':"");
     const v=vsBase(k,ref);const y=metric(ref,k);if(y==null)return"";
     if(!v)return '<div class="hr"><div class="ht"><span class="c-heart">'+ico(ic,"ico-sm")+'</span><b>'+n+'</b><span class="hv">'+Math.round(y)+'<i>'+u+'</i></span></div><div class="cap">평소 범위를 계산하려면 기록이 5일 이상 필요해요.</div></div>';
     const lo=Math.min(v.b.min,y),hi=Math.max(v.b.max,y),sp=(hi-lo)||1,pos=x=>((x-lo)/sp*100).toFixed(1);
@@ -674,13 +767,18 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-act]");if(
    브리핑 (오늘 브리핑 + 받은 알림함)
    ===================================================================== */
 function noticeRow(b){
-  return '<div class="li tap'+(isUnread(b)?" unread":"")+'" data-bid="'+esc(b.id||"")+'"><div class="ic">'+ico(KIND_ICO[b.kind]||"bell")+'</div><div class="m"><div class="t">'+esc(str(b.headline)||"알림")+'</div>'+
+  return '<div class="li tap'+(isUnread(b)?" unread":"")+'" data-bid="'+esc(bidOf(b))+'"><div class="ic">'+ico(KIND_ICO[b.kind]||"bell")+'</div><div class="m"><div class="t">'+esc(str(b.headline)||"알림")+'</div>'+
     ((str(b.sub)||str(arr(b.items)[0]))?'<div class="s">'+esc(str(b.sub)||str(arr(b.items)[0]))+'</div>':"")+'</div><div class="r">'+(str(b.date)!==TODAY?shortDate(b.date)+" ":"")+hhmm(b.createdAt)+'</div></div>';}
-function bindNoticeRows(root){root.querySelectorAll("[data-bid]").forEach(r=>r.onclick=()=>{const b=S.briefs.find(x=>String(x.id)===r.dataset.bid);if(b)openBrief(b);});}
+const bidOf=b=>String(b.id!=null&&b.id!==""?b.id:(b.createdAt||"")+"|"+(b.kind||""));
+function bindNoticeRows(root){root.querySelectorAll("[data-bid]").forEach(r=>r.onclick=()=>{const b=S.briefs.find(x=>bidOf(x)===r.dataset.bid);if(b)openBrief(b);});}
 function renderBrief(){
-  let h=topBar("브리핑","아침·저녁 브리핑과 받은 알림");
+  let h=topBar("브리핑","KORA가 보낸 브리핑과 알림");
   const b=heroBrief();
-  if(b){h+='<div class="card tap" id="heroOpen"><div class="card-hd"><span class="badge">'+(KIND_ICON[b.kind]||"")+" "+esc(b.kind)+'</span><span class="cap" style="flex:1">'+hhmm(b.createdAt)+'</span><span class="more">전체 보기'+ico("chev","ico-sm")+'</span></div><div class="bh" style="margin-top:0">'+esc(str(b.headline))+'</div><div class="muted">'+esc(str(b.sub))+'</div></div>';}
+  if(b){const sch=arr(b.schedule).slice(0,3),al=arr(b.alerts).slice(0,2),pr=arr(b.priorities).slice(0,2);
+    h+='<div class="g-card bf-hero" id="heroOpen" role="button" tabindex="0"><div class="k">'+ico(KIND_ICO[b.kind]||"doc","ico-xs")+esc(b.kind)+' 브리핑 · '+hhmm(b.createdAt)+'</div><div class="h">'+esc(str(b.headline))+'</div>'+(b.sub?'<div class="s">'+esc(str(b.sub))+'</div>':"")+
+      al.map(a=>'<div class="g-alert">'+ico("bell","ico-sm")+'<span>'+esc(noEmo(str(a)))+'</span></div>').join("")+
+      (sch.length||pr.length?'<div class="pri">'+sch.map(x=>'<div><span>'+esc(str(x.time))+'</span>'+esc(str(x.text))+'</div>').join("")+pr.map((p,i)=>'<div><span>할 일</span>'+esc(str(p))+'</div>').join("")+'</div>':"")+
+      '<div class="go">전체 브리핑 보기'+ico("chev","ico-xs")+'</div></div>';}
   h+='<div class="sec-title">받은 알림</div><div class="chips" id="filters">'+["전체","브리핑","알림","질문"].map(k=>'<button data-f="'+k+'" class="'+(filter===k?"on":"")+'">'+k+'</button>').join("")+'</div>';
   let list=S.briefs.slice();
   if(filter==="브리핑")list=list.filter(x=>BRIEF_KINDS.includes(x.kind));
@@ -726,10 +824,16 @@ function planItems(date){
   return out.sort((a,b)=>(a.time==="종일"?"00":a.time||"99").localeCompare(b.time==="종일"?"00":b.time||"99"));
 }
 function renderPlan(){
-  let h=topBar("일정","Apple 일정·미리 알림 백업과 브리핑 일정을 모았어요")+'<div class="stack">';
+  let h=topBar("일정","Apple 캘린더·미리 알림과 브리핑 일정을 한곳에")+'<div class="stack">';
+  const nowM=new Date().getHours()*60+new Date().getMinutes();
   for(let i=0;i<7;i++){const d=addDays(TODAY,i);const it=planItems(d);if(!it.length&&i>1)continue;
-    h+='<div class="card"><div class="card-hd">'+ico("cal",i===0?"c-accent":"c-blue")+'<h3>'+(i===0?"오늘":i===1?"내일":"")+" "+shortDate(d)+'</h3><span class="cap">'+it.length+'개</span></div>'+
-      (it.length?'<div class="list">'+it.map(x=>'<div class="li"><div class="time">'+esc(x.time||"—")+'</div><div class="m"><div class="t">'+esc(x.title)+'</div>'+(x.sub?'<div class="s">'+esc(x.sub)+'</div>':"")+'</div></div>').join("")+'</div>':'<div class="empty" style="padding-top:0">일정 없음</div>')+'</div>';}
+    let rows="",drew=false;
+    it.forEach(x=>{const m=minOfDay(x.time);const past=i===0&&m!=null&&m<nowM;
+      if(i===0&&!drew&&m!=null&&m>=nowM){rows+='<div class="nowln">지금 '+pad(Math.floor(nowM/60))+':'+pad(nowM%60)+'</div>';drew=true;}
+      rows+='<div class="r'+(past?" past":"")+'"><span class="tm">'+esc(x.time&&x.time!=="—"?x.time:"하루")+'</span><span class="dt2"></span><div><b>'+esc(x.title)+'</b>'+(x.sub?'<small>'+esc(x.sub)+'</small>':"")+'</div></div>';});
+    if(i===0&&!drew&&it.length)rows+='<div class="nowln">지금 · 남은 일정 없음</div>';
+    h+='<div class="g-card dayc"><div class="dh"><b>'+(i===0?"오늘":i===1?"내일":WEEK[parseYmd(d).getDay()]+"요일")+'</b><span>'+shortDate(d)+'</span><em>'+it.length+'개</em></div>'+
+      (it.length?'<div class="tl2">'+rows+'</div>':'<div class="cap">일정 없음</div>')+'</div>';}
   const dep=S.briefs.filter(b=>b.kind==="출발"&&str(b.date)>=addDays(TODAY,-1)),due=S.briefs.filter(b=>b.kind==="마감").slice(0,2);
   if(dep.length||due.length)h+='<div class="card"><div class="card-hd">'+ico("clock","c-zap")+'<h3>출발 · 마감 알림</h3></div><div class="list">'+dep.concat(due).map(noticeRow).join("")+'</div></div>';
   const H=S.health;const now=TODAY;
