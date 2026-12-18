@@ -3,7 +3,7 @@
    점수 계산식: docs/scoring.md 와 아래 SCORE 모듈이 같아야 한다. */
 (function(){
 "use strict";
-const APP_VER="2026-12-18-7";
+const APP_VER="2026-12-18-8";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -158,11 +158,11 @@ function sleepOn(date){const H=S.health;return H?arr(H.sleep).find(x=>x.date===d
 function sleepsBefore(date){const H=S.health;return H?arr(H.sleep).filter(x=>x.date<date).sort((a,b)=>b.date.localeCompare(a.date)):[];}
 function metric(date,k){const H=S.health;const d=H&&H.daily&&H.daily[date];return d&&d[k]!=null?num(d[k]):null;}
 function latestSleep(){const H=S.health;if(!H)return null;const a=arr(H.sleep).slice().sort((a,b)=>b.date.localeCompare(a.date));return a[0]||null;}
-function lastHealthAt(){const H=S.health;if(!H)return"";const b=H.sources&&H.sources.backup&&H.sources.backup.ok?H.healthAt:(H.sources?"":H.healthAt);return[b,H.haeAt].filter(Boolean).sort().pop()||"";}
+function lastHealthAt(){const H=S.health;if(!H)return"";const b=H.sources&&H.sources.backup&&H.sources.backup.ok?H.healthAt:(H.sources?"":H.healthAt);return b||"";}   /* 2026-12-18: 건강은 Apple 백업(폰 뒤 톡톡)만 */
 function healthAge(){const a=lastHealthAt();if(!a)return null;const t=new Date(String(a).replace(" ","T")+":00+09:00");return isNaN(t)?null:(Date.now()-t)/36e5;}
 function syncState(){
   if(!CFG.key)return["연결되지 않음","bad","앱 비밀번호를 넣어 주세요"];
-  if(S.healthErr)return/아직 없어요/.test(S.healthErr)?["동기화 대기","warn","Health Auto Export 첫 전송을 기다리는 중이에요"]:["오류","bad",S.healthErr];
+  if(S.healthErr)return/아직 없어요/.test(S.healthErr)?["동기화 대기","warn","폰 뒤를 톡톡해서 Apple 백업을 한 번 보내 주세요"]:["오류","bad",S.healthErr];
   if(!S.health)return S.loadedAt?["데이터 없음","gray","서버가 아직 건강 데이터를 보내지 않아요"]:["동기화 대기","warn","불러오는 중이에요"];
   const age=healthAge();
   if(age!=null&&age>SYNC_LATE_H)return["동기화 지연","warn","마지막 건강 데이터 "+lastHealthAt()+" · 폰 잠금을 풀거나 뒤를 톡톡해 주세요"];
@@ -275,7 +275,7 @@ function vsBase(k,ref){const y=metric(ref,k),b=baseline(k,addDays(ref,1));if(y==
 /* ---------- 오늘의 한 문장 (규칙 기반 — AI 문장이 있으면 그걸 우선) ---------- */
 function bodyLine(){
   const c=SCORE.condition(TODAY);const tb=targetBed(lastSleeps(7).reduce((a,x)=>a+Math.max(0,420-(x.asleep||0)),0));
-  if(c.missing)return{head:"아직 오늘 몸 상태를 판단할 데이터가 없어요.",tip:"폰 잠금을 풀고 Health Auto Export를 열면 지난밤 수면이 들어와요.",facts:[],score:null};
+  if(c.missing)return{head:"아직 오늘 몸 상태를 판단할 데이터가 없어요.",tip:"폰 뒤를 톡톡해서 Apple 백업을 보내면 지난밤 수면이 들어와요.",facts:[],score:null};
   const n=c.night,prev=sleepsBefore(n.date).slice(0,7),pa=avg(prev.map(x=>x.asleep));const facts=[];let bad=0;
   if(pa!=null&&prev.length>=3){const d=n.asleep-pa;facts.push(Math.abs(d)<20?"잠은 평소만큼("+hm(n.asleep)+") 잤고":"잠은 평소보다 "+hm(Math.abs(d))+" "+(d<0?"짧았고":"길었고"));if(d<-40)bad++;}
   else facts.push("지난밤 "+hm(n.asleep)+" 잤고");
@@ -573,7 +573,7 @@ function renderSleep(){
   const n=sleepOn(sleepView);const s=SCORE.sleep(n,sleepsBefore(n.date));const i=D.indexOf(sleepView);
   h+='<div class="stack">';
   // 오늘 기록이 아직 없을 때
-  if(latest!==TODAY&&sleepView===latest)h+='<div class="notice">'+ico("clock","ico-sm")+'<div><b>오늘 수면이 아직 안 들어왔어요</b>'+esc(shortDate(addDays(latest,-1)))+' 밤 기록을 보여 줘요. 폰 잠금을 풀고 Health Auto Export를 열면 보내져요.</div></div>';
+  if(latest!==TODAY&&sleepView===latest)h+='<div class="notice">'+ico("clock","ico-sm")+'<div><b>오늘 수면이 아직 안 들어왔어요</b>'+esc(shortDate(addDays(latest,-1)))+' 밤 기록을 보여 줘요. 폰 뒤를 톡톡해서 Apple 백업을 보내면 들어와요.</div></div>';
   // 날짜 이동 + 점수
   const prev=sleepsBefore(n.date).slice(0,7);const pa=avg(prev.map(x=>x.asleep));
   h+='<div class="card"><div class="dnav"><button id="sPrev" aria-label="이전 밤"'+(i<=0?" disabled":"")+'>'+ico("chev","ico-sm flip")+'</button><b>'+(n.date===TODAY?"어젯밤":shortDate(addDays(n.date,-1))+" 밤")+'</b><button id="sNext" aria-label="다음 밤"'+(i>=D.length-1?" disabled":"")+'>'+ico("chev","ico-sm")+'</button></div>'+
@@ -863,12 +863,8 @@ function renderMe(){
     (()=>{const B=H&&H.sources&&H.sources.backup;if(!B)return row("doc","Apple 백업 단축어 (폰 뒤 톡톡)","확인 전","gray","서버가 아직 출처 상태를 보내지 않았어요");
       return B.ok?row("doc","Apple 백업 단축어 (폰 뒤 톡톡)","연결됨","","마지막 백업 "+(B.at||"—")+" · 수면·걸음·심박 등 전체 건강이 들어와요"):row("doc","Apple 백업 단축어 (폰 뒤 톡톡)","읽기 실패","bad",B.error||"서버가 백업 문서를 못 읽었어요");})()+
     row("watch","Apple Watch",H&&arr(H.sleep).length?"데이터 있음":"데이터 없음",H&&arr(H.sleep).length?"":"gray",H&&arr(H.sleep).length?"수면 단계·HRV·심박·혈중산소를 워치가 측정해요":"워치 수면 기록이 아직 없어요")+
-    (()=>{const E=H&&H.sources&&H.sources.hae;if(E&&!E.ok)return row("cloud","Health Auto Export (자동 전송)","읽기 실패","bad",E.error||"");
-      if(!(H&&H.haeAt))return row("cloud","Health Auto Export (자동 전송)","동기화 대기","warn","앱에서 REST API 자동화를 켜면 첫 전송 후 연결됨으로 바뀌어요");
-      const t=new Date(String(H.haeAt).replace(" ","T")+":00+09:00"),age=(Date.now()-t)/36e5;
-      return age>SYNC_LATE_H?row("cloud","Health Auto Export (자동 전송)","전송 멈춤","warn","마지막 자동 전송 "+H.haeAt+" · 아이폰에서 앱을 한 번 열어 주세요 (단축어 백업이 있으면 그 값으로 채워요)"):row("cloud","Health Auto Export (자동 전송)","연결됨","","마지막 자동 전송 "+H.haeAt);})()+
     row("heart","Samsung Health","지원되지 않음","gray","아이폰에서는 Samsung Health 데이터를 받을 수 없어요 (안드로이드 Health Connect 전용)")+
-    '<div class="lbl" style="margin-left:0">아이폰에서 할 일</div><ol class="steps"><li><b>Health Auto Export</b>: 자동화 → REST API → 형식 JSON · <b>기간 \'지난 7일\'</b>(\'마지막 동기화 이후\'로 두면 조각만 와요) · 데이터 요약 켬 · 묶음 단위 일 · 동기화 주기 1시간</li><li>두 출처를 합쳐서 보여 줘요: 같은 날 값이 여러 번 오면 걸음·에너지는 큰 값, 수면은 더 길게 잡힌 밤을 써요. 그래서 조각 전송이 와도 숫자가 줄어들지 않아요</li><li>지표: 걸음·활동 에너지·휴식 에너지·안정 시 심박·심박 변이도·혈중 산소·호흡수·운동 시간·걷기+달리기 거리·오른 층수·스탠드 시간·VO₂max·수면 분석</li><li>Health Auto Export 위젯을 홈 화면에 두면 백그라운드 전송이 더 잘 돼요</li><li>미리 알림·일정은 지금처럼 <b>폰 뒤 톡톡</b>(단축어 "Apple 백업")으로 보내요</li><li>잠금이 풀린 상태에서만 아이폰이 건강 데이터를 내줘요</li><li>앱은 열 때마다, 켜 둔 동안은 5분마다 새 데이터를 가져와요</li><li>14시간 넘게 새 데이터가 없으면 \'동기화 지연\'으로 알려 드려요</li></ol></div>';
+    '<div class="lbl" style="margin-left:0">아이폰에서 할 일</div><ol class="steps"><li>건강 데이터는 <b>폰 뒤 톡톡</b>(단축어 "Apple 백업")으로만 받아요. 수면·걸음·심박 등 전체 건강과 미리 알림·일정이 함께 들어와요</li><li>지표: 걸음·활동 에너지·휴식 에너지·안정 시 심박·심박 변이도·혈중 산소·호흡수·운동 시간·걷기+달리기 거리·오른 층수·스탠드 시간·VO₂max·수면 분석</li><li>잠금이 풀린 상태에서만 아이폰이 건강 데이터를 내줘요</li><li>앱은 열 때마다, 켜 둔 동안은 5분마다 새 데이터를 가져와요</li><li>14시간 넘게 새 데이터가 없으면 \'동기화 지연\'으로 알려 드려요 · 그때 폰 뒤를 톡톡해 주세요</li></ol></div>';
   h+='<div class="card"><div class="card-hd">'+ico("bell","c-zap")+'<h3>알림 · 브리핑 시간</h3></div><div class="list">'+
     [["아침 브리핑","평일 07:00 · 주말 10:00"],["마감일 사전 알림","매일 08:40"],["비서 판단 알림","08:37 · 10:37 · 12:37 · 15:37 · 17:37 · 21:37"],["저녁 전 질문","매일 19:20"],["저녁 정리","매일 20:23"],["주간 계획 · 월간 점검","일요일 19:30 · 매달 1일 08:55"]].map(([a,b])=>'<div class="li"><div class="m"><div class="t">'+a+'</div><div class="s">'+b+'</div></div></div>').join("")+
     '</div><div class="cap" style="margin-top:10px">모든 브리핑·알림은 이 앱에 올라와요. 시간 변경은 Claude에게 말해 주세요.</div></div>';
