@@ -195,7 +195,7 @@ function msgEl(m,i){
   return el("div");}
 const TOOL_KO={flight_search:"항공권 조회",web_research:"웹 검색",memory_search:"기억 찾기",calendar_read:"일정 읽기",health_summary_read:"건강 요약",weather_read:"날씨",inbox_add:"나중 할 일"};
 const TOOL_ICO={flight_search:"zap",web_research:"link",memory_search:"spark",calendar_read:"cal",health_summary_read:"heart",weather_read:"cloud",inbox_add:"bell"};
-function emptyEl(){const P=ST.persona||{};const s=["12월 5일 출발 7일 귀국 후쿠오카 3명, 가는 편 오전 오는 편 오후로 찾아줘","이번 주 일정에서 미리 챙길 것 알려 줘","요즘 나에 대해 기억하고 있는 걸 보여 줘"];
+function emptyEl(){const P=ST.persona||{};const s=["다음 달 주말에 후쿠오카 2박 3일, 3명 항공권 찾아줘","이번 주 일정에서 미리 챙길 것 알려 줘","요즘 나에 대해 기억하고 있는 걸 보여 줘"];
   return el("div",{class:"ai-empty"},el("div",{class:"orbbig"},el("span",{class:"core",html:A.mark||""})),
     el("b",{text:(P.name?P.name+"예요":"안녕하세요")+". 무엇을 같이 볼까요?"}),
     el("small",{text:"생각하는 과정은 단계별로 접어서 보여 드려요. 숫자는 조회 결과만 인용해요."}),
