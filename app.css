@@ -1121,6 +1121,7 @@ body::before{background:var(--base);opacity:1}
 /* 칩·버튼: 검정 둥근 사각 */
 .pk button,.chips button{background:var(--card)!important;color:var(--ink);font-weight:500;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
 .pk button.on,.chips button.on{background:var(--ink)!important;color:var(--base)}
+.pk.soft button.on{color:var(--base)}   /* 2026-12-24: 고른 영양제 글자가 검은 칸에 묻히던 문제 */
 .btn-main{background:var(--ink);color:var(--base);border-radius:14px}
 .btn-sub{background:var(--card);color:var(--ink);border-radius:14px}
 .seg{background:var(--card)!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
