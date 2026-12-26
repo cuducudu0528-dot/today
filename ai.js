@@ -14,7 +14,7 @@ const won=n=>n==null?"확인 필요":fmt(n)+"원";
 /* ---------- 설정 ---------- */
 const CFG={get url(){return(LS("ai_url")||"").trim();},get token(){return(LS("ai_token")||"").trim();},get on(){return LS("ai_on")!=="0";}};
 const enabled=()=>!!(CFG.url&&CFG.token&&CFG.on);
-const ST={server:null,persona:null,inbox:[],busy:false,sid:LS("ai_sid")||null,msgs:[],open:false,prevY:0,precise:LS("ai_precise")==="1",interview:null,lastErr:"",together:null,usage:null,settings:null,poll:null};
+const ST={server:null,persona:null,inbox:[],busy:false,sid:LS("ai_sid")||null,msgs:[],open:false,prevY:0,precise:LS("ai_precise")==="1",interview:null,lastErr:"",together:null,usage:null,settings:null};
 
 /* ---------- DOM 도우미 (텍스트는 항상 textContent) ---------- */
 function el(tag,attrs,...kids){const e=document.createElement(tag);
@@ -37,11 +37,11 @@ function inline(s){const out=[];const re=/\*\*([^*]+)\*\*|(https?:\/\/[^\s)]+)/g
   if(i<s.length)out.push(s.slice(i));return out;}
 
 /* ---------- 서버 호출 (격리·시간 제한, S008·S017) ---------- */
-async function call(payload,ms){
+async function call(payload,ms,keep){
   if(!enabled())return{ok:false,error:"NOT_CONNECTED"};
   if(navigator.onLine===false)return{ok:false,error:"OFFLINE"};
   const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms||20000);
-  try{const r=await fetch(CFG.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:CFG.token},payload)),signal:ctl.signal});
+  try{const r=await fetch(CFG.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:CFG.token},payload)),signal:ctl.signal,keepalive:!!keep});
     const txt=await r.text();let j=null;try{j=JSON.parse(txt);}catch(pe){return{ok:false,error:/<html|<!doctype/i.test(txt)?"SERVER_HTML":"BAD_RESPONSE"};}
     if(j&&j.error==="UNAUTHORIZED"){ST.lastErr="UNAUTHORIZED";}return j||{ok:false,error:"EMPTY"};}
   catch(e){return{ok:false,error:e&&e.name==="AbortError"?"TIMEOUT":"NETWORK"};}
@@ -117,7 +117,7 @@ function view(){let v=$("aiView");if(v)return v;
 function openChat(prefill){if(!enabled()){location.hash="#me";setTimeout(()=>{const c=$("aiConnect");if(c)c.scrollIntoView({behavior:"smooth"});},200);return;}
   const v=view();ST.prevY=window.scrollY;ST.open=true;document.documentElement.classList.add("ai-open");v.classList.add("on");
   [...document.body.children].forEach(c=>{if(c!==v&&c.tagName!=="SCRIPT"){c.inert=true;c.setAttribute("aria-hidden","true");}});
-  renderLog();boot();renderSide();
+  renderLog();if(!ST.busy)call({action:"warm"},20000);boot();if(matchMedia("(min-width:820px)").matches)renderSide();   // ai16: 폰에서는 안 보이는 옆 칸을 부르지 않아 답이 빨라진다
   if(prefill){$("aiIn").value=prefill;}
   setTimeout(()=>{if(matchMedia("(hover:hover)").matches)$("aiIn").focus();},250);}
 function closeChat(){const v=$("aiView");if(!v)return;v.classList.remove("on");ST.open=false;document.documentElement.classList.remove("ai-open");
@@ -130,31 +130,28 @@ let scrT=null;window.addEventListener("scroll",()=>{document.documentElement.cla
 let booted=false;
 async function boot(){if(booted)return;booted=true;
   const cached=JSON.parse(LS("ai_msgs")||"[]");if(cached.length&&!ST.msgs.length){ST.msgs=cached;renderLog();}
+  const turnNo=ST.turnNo||0,hadPending=resumeAfterRelaunch();   // ai16: 기다리던 답부터 바로 찾는다
   let [p,h]=await Promise.all([call({action:"persona_get"},15000),call({action:"history",sessionId:ST.sid,limit:30},15000)]);
   if(!p.ok&&/NETWORK|TIMEOUT/.test(p.error||""))p=await call({action:"persona_get"},20000);   // 2026-11-26: 열 때 잠깐 끊긴 걸 오류로 띄우지 않음
   if(!h.ok&&/NETWORK|TIMEOUT/.test(h.error||""))h=await call({action:"history",sessionId:ST.sid,limit:30},20000);
   if(p.ok){ST.persona=p.active;ST.interview=p.interview;header();}
   else{booted=false;}
-  if(h.ok&&h.turns&&h.turns.length){ST.sid=h.sessionId;LS("ai_sid",ST.sid);
+  const moved=hadPending||ST.busy||(ST.turnNo||0)!==turnNo;   // 그 사이 대화가 시작됐으면 화면을 덮어쓰지 않는다
+  if(!moved&&h.ok&&h.turns&&h.turns.length){ST.sid=h.sessionId;LS("ai_sid",ST.sid);
     const T=h.turns,lastI=T.length-1;
     ST.msgs=T.filter((t,i)=>!(t.kind==="error"&&(t.resolved===true||t.resolved==="TRUE"||i<lastI-1))).map(t=>t.role==="user"?{t:"user",text:t.content}:(t.kind==="error"?{t:"sys",kind:"err",text:t.content}:{t:"ai",text:t.content,nodes:t.nodes,pro:t.kind==="proactive"}));saveMsgs();}   // 서버가 원본 (S114)
-  resumeAfterRelaunch(h.ok?(h.turns||[]):null);
   if(p.ok&&p.interview&&!p.interview.done){startInterview(p.interview);}
   else if(!ST.msgs.length)ST.msgs.push({t:"empty"});
-  if(!p.ok&&!(h.ok&&h.turns&&h.turns.length))ST.msgs.push({t:"sys",kind:"err",text:errText(p.error),retry:"boot"});
+  if(!moved&&!p.ok&&!(h.ok&&h.turns&&h.turns.length))ST.msgs.push({t:"sys",kind:"err",text:errText(p.error),retry:"boot"});
   renderLog();}
 /* 앱이 완전히 꺼졌다 다시 켜진 경우: 저장해 둔 '답 기다리는 중'을 이어받는다 */
-function resumeAfterRelaunch(turns){let P=null;try{P=JSON.parse(LS("ai_pending")||"null");}catch(e){}
-  if(!P||!P.input||ST.busy){return;}
-  if(Date.now()-P.at>15*60000||(P.sid&&ST.sid&&P.sid!==ST.sid)){LS("ai_pending",null);return;}
-  if(turns){const t=pickAnswer(turns,P.input,P.nBefore);if(t){LS("ai_pending",null);return;}}   // 이미 기록에 답이 있음
-  ST.msgs=ST.msgs.filter(m=>m.t!=="empty");
+function loadPending(){let P=null;try{P=JSON.parse(LS("ai_pending")||"null");}catch(e){}
+  if(!P||!P.cid||!P.payload||Date.now()-P.at>30*60000){if(P)LS("ai_pending",null);return null;}return P;}
+function resumeAfterRelaunch(){if(ST.busy)return true;const P=loadPending();if(!P)return false;
+  if(P.sid){ST.sid=P.sid;LS("ai_sid",ST.sid);}
+  ST.msgs=ST.msgs.filter(m=>m.t!=="empty"&&m.t!=="live");
   const last=ST.msgs[ST.msgs.length-1];if(!(last&&last.t==="user"&&last.text===P.input))ST.msgs.push({t:"user",text:P.input});
-  const live={t:"live",doing:"앱을 나가 있는 동안에도 생각은 계속하고 있었어요. 답을 불러오는 중…",nodes:[]};ST.msgs.push(live);renderLog(true);
-  ST.busy=true;setOrb("thinking");const sb=$("aiSend");if(sb)sb.disabled=true;
-  const tok=ST.reqTok=Date.now()+":r";ST.pending={input:P.input,nBefore:P.nBefore,at:P.at,tok:tok,mode:P.mode};
-  recoverAnswer(P.input,P.nBefore,true).then(r=>{if(ST.reqTok!==tok)return;
-    finishTurn(r||{ok:false,error:"TIMEOUT"},{input:P.input,outputMode:P.mode},live);});}
+  runTurn(P,{input:P.input,outputMode:P.mode},false,"나가 있는 동안에도 계속 생각했어요. 답을 가져오는 중…");return true;}
 function header(){const P=ST.persona||{};$("aiName").textContent=P.name||"AI 파트너";$("aiSub").textContent=(P._version?"성격 v"+P._version:"아직 성격을 만들기 전")+(ST.interview&&!ST.interview.done?" · 첫 인터뷰 중":"");}
 function startInterview(iv){ST.interview=iv;header();
   if(!ST.msgs.some(m=>m.t==="ai"&&m.interviewQ===iv.step))ST.msgs.push({t:"sys",kind:"info",text:"처음이라 저를 함께 만들어 볼게요. 질문 "+iv.total+"개, 한 번에 하나씩이에요. 중간에 나가도 이어서 할 수 있어요."},{t:"ai",text:iv.question,interviewQ:iv.step});
@@ -350,23 +347,38 @@ async function send(o){
   if(!ST.sid){ST.sid="s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ai_sid",ST.sid);}
   ST.msgs=ST.msgs.filter(m=>m.t!=="empty");
   if(!o.silent)ST.msgs.push({t:"user",text:o.input});
-  const live={t:"live",doing:"생각을 시작했어요",nodes:[]};ST.msgs.push(live);renderLog(true);
-  ST.busy=true;setOrb("thinking");$("aiSend").disabled=true;
-  // 진행 폴링 1.5초 (S106)
-  clearInterval(ST.poll);
-  ST.poll=setInterval(async()=>{const p=await call({action:"poll",sessionId:ST.sid},8000);if(p.ok&&p.progress&&!p.progress.idle&&ST.busy){Object.assign(live,p.progress);renderLog();}},1500);
-  const nBefore=await aiTurnCount();
-  const deep=!!(o.deep||ST.deep);const tok=ST.reqTok=Date.now()+":"+Math.random();
-  ST.pending={input:o.input,nBefore:nBefore,at:Date.now(),tok:tok};LS("ai_pending",JSON.stringify({sid:ST.sid,at:Date.now(),input:o.input,nBefore:nBefore,mode:o.outputMode||"text"}));saveMsgs();
-  const r0=await call({action:"chat",sessionId:ST.sid,input:o.input,deep:deep||undefined,precise:!!(ST.precise&&ST.keys&&ST.keys.claude),inputMode:o.inputMode||"text",outputMode:o.outputMode||"text",continue_token:o.continue_token||undefined},deep?300000:90000);
-  if(ST.reqTok!==tok)return;   // 복귀 복구가 먼저 답을 붙였으면 무시 (R15)
-  // 2026-11-25: 아이폰이 긴 요청을 끊어도 서버는 끝까지 생각한다 → 대화 기록에서 답을 찾아 이어 붙인다
-  let r=r0;
-  if(!r.ok&&(r.error==="NETWORK"||r.error==="TIMEOUT")){live.doing="연결이 잠깐 끊겼어요. 답을 다시 받아오는 중…";renderLog();r=await recoverAnswer(o.input,nBefore)||r;}
-  if(ST.reqTok!==tok)return;
-  finishTurn(r,o,live);}
-function finishTurn(r,o,live){ST.reqTok=null;ST.pending=null;LS("ai_pending",null);
-  clearInterval(ST.poll);ST.busy=false;$("aiSend").disabled=false;
+  const deep=!!(o.deep||ST.deep),cid="c"+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  const payload={action:"chat",cid:cid,sessionId:ST.sid,input:o.input,deep:deep||undefined,precise:!!(ST.precise&&ST.keys&&ST.keys.claude),inputMode:o.inputMode||"text",outputMode:o.outputMode||"text",continue_token:o.continue_token||undefined};
+  await runTurn({cid:cid,sid:ST.sid,at:Date.now(),input:o.input,mode:o.outputMode||"text",deep:deep,payload:payload},o,true,"생각을 시작했어요");}
+/* ---------- 끊기지 않는 답 (2026-12-26 ai16) ----------
+   질문을 먼저 바로 보낸다(앱을 나가도 전송이 이어지는 keepalive). 답은 번호(cid)로 서버에서 찾아온다.
+   원래 연결이든 찾아온 것이든 먼저 도착한 답을 쓴다. 서버에 질문이 안 닿았으면 같은 번호로 다시 보낸다(서버가 한 번만 생각한다). */
+const SOFT=/NETWORK|TIMEOUT|SERVER_HTML|BAD_RESPONSE|OFFLINE|EMPTY$/;
+function pause(ms){return new Promise(res=>{const t=setTimeout(done,ms);function done(){clearTimeout(t);if(ST.kick===done)ST.kick=null;res();}ST.kick=done;});}
+async function runTurn(P,o,fresh,doing){
+  const live={t:"live",doing:doing,nodes:[]};ST.msgs.push(live);ST.busy=true;ST.turnNo=(ST.turnNo||0)+1;setOrb("thinking");const sb=$("aiSend");if(sb)sb.disabled=true;
+  ST.pending=P;LS("ai_pending",JSON.stringify(P));saveMsgs();renderLog(true);
+  let got=null,sent=0,none=0,flight=0;P.gone=false;
+  const fire=()=>{sent++;const my=++flight;P.gone=false;
+    call(P.payload,P.deep?300000:120000,true).then(r=>{if(ST.pending!==P||got)return;if(my===flight)flight=-flight;   // 이 연결은 끝남
+      if(r.pending||(!r.ok&&SOFT.test(r.error||"")&&!r.final))return;got=r;if(ST.kick)ST.kick();});};
+  const waiting=()=>flight>0&&!P.gone;
+  if(fresh)fire();
+  let n=0;
+  while(!got&&Date.now()-P.at<20*60000){
+    await pause(fresh&&n===0?2200:(n<20?1200:3000));n++;
+    if(got)break;if(document.visibilityState!=="visible"||navigator.onLine===false)continue;
+    const q=await call({action:"result",cid:P.cid,sessionId:P.sid,here:true},10000);
+    if(got)break;
+    if(!q.ok){if(!SOFT.test(q.error||"")){got=q;break;}continue;}
+    if(q.state==="done"){got=q.result;break;}
+    if(q.state==="running"){none=0;if(q.progress&&!q.progress.idle&&!q.progress.done){Object.assign(live,q.progress);renderLog();}continue;}
+    none++;                                                     // 서버가 이 질문을 모른다
+    if(!waiting()&&none>=2){if(sent>=3){got={ok:false,error:"NETWORK"};break;}none=0;live.doing="질문이 도착하지 않아 다시 보내고 있어요";renderLog();fire();}}
+  if(ST.pending!==P)return;
+  finishTurn(got||{ok:false,error:"TIMEOUT"},o,live);}
+function finishTurn(r,o,live){ST.pending=null;LS("ai_pending",null);
+  ST.busy=false;const sb=$("aiSend");if(sb)sb.disabled=false;
   ST.msgs=ST.msgs.filter(m=>m.t!=="live");
   if(!r.ok){ST.msgs.push({t:"sys",kind:"err",text:errText(r.error),retry:"send",payload:o});renderLog();orbFromInbox();return;}
   if(r.sessionId){ST.sid=r.sessionId;LS("ai_sid",ST.sid);}
@@ -378,26 +390,12 @@ function finishTurn(r,o,live){ST.reqTok=null;ST.pending=null;LS("ai_pending",nul
   saveMsgs();renderLog();orbFromInbox();
   if(o.inputMode==="voice"&&f.voice_script)speak(f.voice_script);
   if(r.usage&&r.usage.today)ST.usageToday=r.usage.today;}
-async function aiTurnCount(){if(!ST.sid)return 0;const h=await call({action:"history",sessionId:ST.sid,limit:60},10000);return h.ok?(h.turns||[]).filter(t=>t.role==="ai"&&t.kind!=="proactive").length:-1;}
-/* 2026-11-25(3): 앱을 나갔다 와도(완전히 꺼졌다 켜져도) 서버가 끝낸 답을 대화 기록에서 찾아 붙인다 */
-function pickAnswer(turns,input,nBefore){turns=turns.filter(t=>t.kind!=="proactive");const ais=turns.filter(t=>t.role==="ai");
-  if(nBefore>=0&&ais.length>nBefore){const t=ais[ais.length-1];return t;}
-  for(let i=turns.length-2;i>=0;i--){if(turns[i].role==="user"&&String(turns[i].content).trim()===String(input).trim()&&turns[i+1]&&turns[i+1].role==="ai")return turns[i+1];}
-  return null;}
-async function recoverAnswer(input,nBefore,first){
-  for(let i=0;i<60;i++){await new Promise(res=>setTimeout(res,first&&i===0?300:(i<3?4000:8000)));
-    if(navigator.onLine===false)continue;
-    const h=await call({action:"history",sessionId:ST.sid,limit:60},12000);if(!h.ok)continue;
-    const t=pickAnswer(h.turns||[],input,nBefore);
-    if(t){if(t.kind==="error")return{ok:true,error_turn:true,cause_code:"",final:{reply_text:t.content}};
-      return{ok:true,sessionId:ST.sid,final:{reply_text:t.content,sources:[]},nodes:t.nodes||[],cards:[],recovered:true};}}
-  return null;}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(ST.fixVV)ST.fixVV();resumeIfNeeded();if(ST.open&&!ST.busy&&!ST.pending){booted=false;boot();}}});   // 돌아오면 KORA가 먼저 건넨 말을 불러온다
-window.addEventListener("pageshow",e=>{if(e.persisted)resumeIfNeeded();});
-let resuming=false;
-async function resumeIfNeeded(){const P=ST.pending;if(!P||!ST.busy||resuming||Date.now()-P.at<1500)return;resuming=true;
-  const live=ST.msgs.find(m=>m.t==="live");if(live){live.doing="연결이 잠시 끊겼어요. 이어서 불러오는 중…";renderLog();}
-  try{const r=await recoverAnswer(P.input,P.nBefore,true);if(r&&ST.pending===P){finishTurn(r,{input:P.input,outputMode:P.mode},live);}}finally{resuming=false;}}
+/* 나갈 때: 답이 되면 폰 알림을 달라고 남긴다. 돌아올 때: 기다리지 않고 바로 답을 찾는다 */
+document.addEventListener("visibilitychange",()=>{const P=ST.pending;
+  if(document.visibilityState==="hidden"){if(P){P.gone=true;call({action:"away",cid:P.cid},10000,true);}return;}
+  if(ST.fixVV)ST.fixVV();if(P){if(ST.kick)ST.kick();}else if(ST.open&&!ST.busy){booted=false;boot();}});   // 돌아오면 KORA가 먼저 건넨 말을 불러온다
+window.addEventListener("pageshow",e=>{if(e.persisted&&ST.kick)ST.kick();});
+window.addEventListener("online",()=>{if(ST.kick)ST.kick();});
 function retry(m,i){ST.msgs.splice(i,1);if(m.retry==="boot"){booted=false;boot();}else if(m.payload){const p=Object.assign({},m.payload,{silent:true});send(p);}renderLog();}
 function toggleDeep(){ST.deep=!ST.deep;const b=$("aiDeep");b.classList.toggle("on",ST.deep);b.setAttribute("aria-pressed",ST.deep?"true":"false");}
 function togglePrecise(){ST.precise=!ST.precise;LS("ai_precise",ST.precise?"1":"0");const b=$("aiPrecise");b.classList.toggle("on",ST.precise);b.setAttribute("aria-pressed",ST.precise?"true":"false");
@@ -584,6 +582,7 @@ function fillUsage(box,u){box.querySelectorAll(":scope>:not(.card-hd)").forEach(
 let inboxTimer=null;
 async function start(){if(!enabled()){stop();return;}
   orb();orbFromInbox();document.documentElement.classList.add("ai-on");
+  if(loadPending()&&!ST.open)openChat();   // 답을 기다리다 앱이 꺼졌으면 그 대화로 바로 돌아간다
   try{const r=await fetch(CFG.url+"?t="+Date.now(),{cache:"no-store"});ST.server=await r.json();}catch(e){ST.server=null;}
   const [i,p,ks]=await Promise.all([call({action:"inbox"},15000),call({action:"persona_get"},15000),call({action:"settings"},15000)]);
   if(ks.ok){ST.keys=ks.keys;ST.settings=ks.settings;const pc=$("aiPrecise");if(pc)pc.hidden=!ks.keys.claude;}
