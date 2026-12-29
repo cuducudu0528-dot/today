@@ -114,17 +114,16 @@ function view(){let v=$("aiView");if(v)return v;
   // 글이 길어져도 커서가 있는 줄이 보이게
   ta.addEventListener("input",()=>{if(ta.selectionEnd===ta.value.length)ta.scrollTop=ta.scrollHeight;});
   return v;}
-function openChat(prefill){if(!enabled()){location.hash="#me";setTimeout(()=>{const c=$("aiConnect");if(c)c.scrollIntoView({behavior:"smooth"});},200);return;}
+function openChat(prefill){if(!enabled()){A.go("ai");return;}if(ST.open){if(prefill){$("aiIn").value=prefill;$("aiIn").dispatchEvent(new Event("input"));}return;}
   const v=view();ST.prevY=window.scrollY;ST.open=true;document.documentElement.classList.add("ai-open");v.classList.add("on");
-  [...document.body.children].forEach(c=>{if(c!==v&&c.tagName!=="SCRIPT"){c.inert=true;c.setAttribute("aria-hidden","true");}});
+  A.layer(v,hideChat);
   renderLog();if(!ST.busy)call({action:"warm"},20000);boot();if(matchMedia("(min-width:820px)").matches)renderSide();   // ai16: 폰에서는 안 보이는 옆 칸을 부르지 않아 답이 빨라진다
-  if(prefill){$("aiIn").value=prefill;}
+  if(prefill){$("aiIn").value=prefill;$("aiIn").dispatchEvent(new Event("input"));}
   setTimeout(()=>{if(matchMedia("(hover:hover)").matches)$("aiIn").focus();},250);}
-function closeChat(){const v=$("aiView");if(!v)return;v.classList.remove("on");ST.open=false;document.documentElement.classList.remove("ai-open");
-  [...document.body.children].forEach(c=>{if(c!==v){c.inert=false;c.removeAttribute("aria-hidden");}});
-  if("speechSynthesis" in window)speechSynthesis.cancel();window.scrollTo(0,ST.prevY);}   // 이전 탭·스크롤 복원
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ST.open)closeChat();});
-let scrT=null;window.addEventListener("scroll",()=>{document.documentElement.classList.add("ai-scrolling");clearTimeout(scrT);scrT=setTimeout(()=>document.documentElement.classList.remove("ai-scrolling"),700);},{passive:true});
+function closeChat(){if(!ST.open)return;const t=A.top();if(t&&t.type==="sheet")A.back();A.back();}
+function hideChat(){const v=$("aiView");if(!v)return;if(v.contains(document.activeElement))document.activeElement.blur();v.classList.remove("on");ST.open=false;document.documentElement.classList.remove("ai-open");
+  if("speechSynthesis" in window)speechSynthesis.cancel();}   // 이전 탭·스크롤 복원
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ST.open&&A.top()&&A.top().type==="chat")closeChat();});
 
 /* ---------- 첫 진입: 성격·인터뷰·기록 ---------- */
 let booted=false;
@@ -452,17 +451,17 @@ function hbView(r){const w=el("div",{class:"hb2"});
   if(r.note)w.appendChild(el("div",{class:"hb2-note",text:r.note}));
   return w;}
 async function injectHealth(force){const v=$("v-health");if(!v||!enabled())return;
-  const old=$("aiHealthBrief");if(old)old.remove();
+  const old=$("aiHealthBrief");if(old&&!force&&(old.__busy||old.__done===hbrief&&hbrief))return;if(old)old.remove();
   const card=el("div",{class:"card ai-hb",id:"aiHealthBrief"},el("div",{class:"card-hd",html:ico("spark","c-accent")+"<h3>오늘 몸 상태</h3>"}));
   const hd=card.querySelector(".card-hd");const re=el("button",{class:"hb2-re","aria-label":"다시 만들기",html:ico("refresh","ico-sm"),onclick:()=>injectHealth(true)});hd.appendChild(re);
   const body=el("div",{class:"hb2-body"});card.appendChild(body);
   const sub=v.querySelector(".page-sub");sub?sub.after(card):v.prepend(card);
-  const show=r=>{body.innerHTML="";if(r.headline){body.appendChild(hbView(r));}else body.appendChild(el("p",{class:"hbt",text:r.text||""}));};
+  card.__busy=true;const show=r=>{card.__busy=false;card.__done=r;body.innerHTML="";if(r.headline){body.appendChild(hbView(r));}else body.appendChild(el("p",{class:"hbt",text:r.text||""}));};
   if(hbrief&&!force&&(hbrief.headline||hbrief.text)){show(hbrief);return;}
   body.appendChild(el("p",{class:"hbt cap",text:"기록을 읽는 중…"}));
   const r=await call({action:"health_brief",force:!!force},40000);
   if(r.ok&&(r.headline||r.text)){hbrief=r;show(r);}
-  else if(r.ok&&r.share_off){body.innerHTML="";body.appendChild(el("p",{class:"hbt",text:"건강 데이터 공유가 꺼져 있어서 요약하지 않았어요. 내 정보 > AI 설정에서 켤 수 있어요."}));}
+  else if((card.__busy=false,r.ok&&r.share_off)){body.innerHTML="";body.appendChild(el("p",{class:"hbt",text:"건강 데이터 공유가 꺼져 있어서 요약하지 않았어요. 내 정보 > AI 설정에서 켤 수 있어요."}));}
   else{body.innerHTML="";body.appendChild(el("p",{class:"hbt",text:errText(r.error||"SERVER_ERROR")}));}}
 /* 2026-11-27-3: 브리핑 탭 KORA 소식 — 큰 카드 여러 장 대신 한 장에 짧은 줄로. 줄을 누르면 펼쳐서 답하기·확인 */
 const KTYPE={moment_morning:["sun","아침"],moment_event:["cal","일정 전"],moment_night:["moon","하루 마무리"],moment_sync:["refresh","동기화"],ai_thought:["spark","KORA 생각"],ai_followup:["bell","약속"],followup:["bell","약속"],price_drop:["zap","항공권"],schedule:["cal","일정"],persona_changed:["user","성격 변경"],test:["bell","테스트"]};
@@ -484,7 +483,7 @@ function injectBrief(){const v=$("v-brief");if(!v||!enabled())return;
       const r=el("div",{class:"kn2-row"+(it.status==="NEW"?" new":"")});
       const top=el("button",{class:"kn2-top"},el("span",{class:"kn2-ic",html:ico(t[0],"ico-sm")}),el("span",{class:"kn2-tx",text:it.message}),el("span",{class:"kn2-tm",text:kRel(it.created_at)}));
       const acts=el("div",{class:"kn2-acts"},
-        el("button",{class:"ai-btn",onclick:()=>{call({action:"inbox_act",id:it.id,act:"done"});drop(it);openChat("(KORA 소식에 대한 답) "+it.message+"\n→ ");}},"답하기"),
+        el("button",{class:"ai-btn",onclick:()=>{call({action:"inbox_act",id:it.id,act:"done"});drop(it);A.back();openChat("(KORA 소식에 대한 답) "+it.message+"\n→ ");}},"답하기"),
         el("button",{class:"ai-btn ghost",onclick:()=>{call({action:"inbox_act",id:it.id,act:"done"});drop(it);}},"확인"),
         el("button",{class:"ai-btn ghost",onclick:()=>{if(!confirm("'"+t[1]+"' 소식은 그만 받을까요?"))return;call({action:"inbox_act",id:it.id,act:"mute"});drop(it);}},"이런 소식 그만"));
       top.onclick=()=>{const open=r.classList.toggle("open");if(open&&it.status==="NEW"){it.status="SEEN";r.classList.remove("new");orbFromInbox();}};
@@ -501,7 +500,7 @@ function injectBrief(){const v=$("v-brief");if(!v||!enabled())return;
   const sub=v.querySelector(".page-sub");sub?sub.after(box):v.prepend(box);}
 
 /* ---------- 내 정보: 연결·설정·사용량 (S119·S125·S129) ---------- */
-function injectMe(){const v=$("v-me");if(!v)return;const st=v.querySelector(".stack")||v;
+function injectMe(){const v=$("v-me2");if(!v)return;const st=v.querySelector(".stack")||v;
   ["aiConnect","aiSettings","aiUsage"].forEach(id=>{const o=$(id);if(o)o.remove();});
   const conn=el("div",{class:"card",id:"aiConnect"},el("div",{class:"card-hd",html:ico("spark","c-accent")+"<h3>AI 파트너</h3>"}));
   conn.querySelector(".card-hd").appendChild(el("span",{class:"badge "+(enabled()?(ST.server&&ST.server.ai_enabled===false?"warn":""):"gray"),text:enabled()?(ST.server?(ST.server.ai_enabled?"연결됨":"서버 꺼짐"):"확인 중"):"꺼짐"}));
@@ -519,7 +518,7 @@ function injectMe(){const v=$("v-me");if(!v)return;const st=v.querySelector(".st
       else{msg.textContent=errText(r.error);if(r.error==="UNAUTHORIZED"||r.error==="NETWORK"){LS("ai_token",null);}}}},"연결하기"));
     conn.appendChild(msg);
     st.appendChild(conn);return;}
-  conn.appendChild(el("div",{class:"trow"},el("span",{text:"AI 사용"}),el("button",{class:"toggle on","aria-label":"AI 끄기",onclick:()=>{LS("ai_on","0");stop();A.toast&&A.toast("AI를 껐어요 · 앱은 예전처럼 동작해요");injectMe();}})));
+  conn.appendChild(el("div",{class:"trow"},el("span",{text:"AI 사용"}),el("button",{class:"toggle on","aria-pressed":"true","aria-label":"AI 사용",onclick:()=>{LS("ai_on","0");stop();A.toast&&A.toast("AI를 껐어요 · 앱은 예전처럼 동작해요");injectMe();}})));
   conn.appendChild(el("div",{class:"trow"},el("span",{text:"연결 해제(이 기기 토큰 삭제)"}),el("button",{class:"btn-sub",onclick:()=>{if(!confirm("이 기기의 AI 주소·토큰을 지울까요?"))return;LS("ai_url",null);LS("ai_token",null);LS("ai_msgs",null);LS("ai_sid",null);stop();injectMe();}},"해제")));
   st.appendChild(conn);
   // 설정
@@ -541,7 +540,7 @@ function fillSettings(box,s){box.querySelectorAll(":scope>:not(.card-hd)").forEa
   const ti=el("select",{class:"field sm","aria-label":"혼자 생각하는 주기"});[1,2,3,4,6].forEach(h=>ti.appendChild(el("option",{value:String(h),selected:String(h)===(v.think_interval_h||"3")?"selected":null},h+"시간마다")));
   ti.onchange=()=>save("think_interval_h",ti.value);box.appendChild(el("div",{class:"trow"},el("span",{text:"혼자 생각하기"}),ti));
   box.appendChild(el("div",{class:"lbl",style:"margin-left:0",text:"생각 방식"}));
-  const seg=el("div",{class:"seg ai-seg"});[["explore","넉넉하게 (초기)"],["tuned","가볍게 (조정 후)"]].forEach(([k,l])=>seg.appendChild(el("button",{class:v.profile===k?"on":"",onclick:async e=>{await save("profile",k);seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===e.currentTarget));}},l)));
+  const seg=el("div",{class:"seg ai-seg"});[["explore","넉넉하게 (초기)"],["tuned","가볍게 (조정 후)"]].forEach(([k,l])=>seg.appendChild(el("button",{class:v.profile===k?"on":"","aria-pressed":v.profile===k?"true":"false",onclick:async e=>{const t=e.currentTarget;await save("profile",k);seg.querySelectorAll("button").forEach(x=>{const on=x===t;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on?"true":"false");});}},l)));
   box.appendChild(seg);
   box.appendChild(el("div",{class:"cap",style:"margin:6px 0 10px",text:"넉넉하게: 최대 6단계·도구 8번·110초 / 가볍게: 4단계·도구 4번·90초. 어느 쪽이든 하루 절대 한도는 넘지 않아요."}));
   if(s.keys.claude)box.appendChild(tg("정밀 모드 기본으로 켜기","claude_finish_default","Claude가 마지막 말투를 다듬어요. 짧게(600토큰)."));
@@ -591,7 +590,7 @@ async function start(){if(!enabled()){stop();return;}
   clearInterval(inboxTimer);inboxTimer=setInterval(async()=>{if(document.visibilityState!=="visible"||ST.busy)return;const r=await call({action:"inbox"},15000);if(r.ok){ST.inbox=r.items||[];orbFromInbox();if(curTab()==="brief")injectBrief();}},5*60000);}
 function stop(){clearInterval(inboxTimer);const o=$("aiOrb");if(o)o.remove();const v=$("aiView");if(v)v.remove();document.documentElement.classList.remove("ai-on","ai-open");
   ["aiBriefTop"].forEach(id=>{const x=$(id);if(x)x.remove();});document.querySelectorAll(".ai-ask").forEach(x=>x.remove());booted=false;}
-const curTab=()=>{const t=(location.hash||"").replace("#","");return t||"home";};
+const curTab=()=>A.view();
 function afterRender(t){try{if(t==="me")injectMe();if(!enabled())return;if(t==="home")injectHome();if(t==="brief")injectBrief();if(t==="health")injectHealth();}catch(e){/* AI 쪽 오류는 앱을 막지 않음 (S008) */}}
 window.AIP={afterRender,open:openChat,sendUserTurn,_st:ST};
 if(enabled())start();else afterRender(curTab());
