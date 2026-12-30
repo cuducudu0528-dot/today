@@ -1,14 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KORA</title>
 <script>
-/* 첫 화면이 그려지기 전에 테마·글자 크기를 정해 번쩍임을 막는다 */
-(function(){var p="system",f=1,R=document.documentElement;try{p=localStorage.getItem("ys_theme")||"system";f=+localStorage.getItem("ys_font")||1;}catch(e){}
-var d=p==="dark"||(p==="system"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
-R.setAttribute("data-theme",d?"dark":"light");R.style.fontSize=16*f+"px";})();
+/* 첫 화면이 그려지기 전에 글자 크기를 정해 번쩍임을 막는다 */
+(function(){var f=1;try{f=+localStorage.getItem("ys_font")||1;}catch(e){}document.documentElement.style.fontSize=16*f+"px";})();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,17 +14,18 @@ R.setAttribute("data-theme",d?"dark":"light");R.style.fontSize=16*f+"px";})();
 <meta name="apple-mobile-web-app-title" content="KORA">
 <meta name="application-name" content="KORA">
 <meta name="format-detection" content="telephone=no,date=no,address=no">
-<meta name="theme-color" content="#FFFFFF" id="themeColor">
+<meta name="theme-color" content="#28406E" id="themeColor">
 <link rel="apple-touch-icon" href="icon-180.png?v=6">
 <link rel="icon" href="icon-192.png?v=6">
-<link rel="manifest" href="manifest.json?v=7">
-<link rel="stylesheet" href="app.css?v=2026-12-30-1">
+<link rel="manifest" href="manifest.json?v=8">
+<link rel="stylesheet" href="app.css?v=2026-12-31-1">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 </head>
 <body>
 <div id="stackRoot">
   <main id="root">
+    <div class="sky" id="sky" aria-hidden="true"><img data-k="0" src="img/sky-night.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><img data-k="1" src="img/sky-pre.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><img data-k="2" src="img/sky-dawn.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><img data-k="3" src="img/sky-noon.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><img data-k="4" src="img/sky-gold.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><img data-k="5" src="img/sky-dusk.webp?v=1" alt="" decoding="async" draggable="false" style="visibility:hidden"><div id="skyS"><img data-k="0" src="img/sky-night-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"><img data-k="1" src="img/sky-pre-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"><img data-k="2" src="img/sky-dawn-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"><img data-k="3" src="img/sky-noon-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"><img data-k="4" src="img/sky-gold-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"><img data-k="5" src="img/sky-dusk-s.webp?v=1" alt="" draggable="false" style="visibility:hidden"></div><div id="skyD"></div></div>
     <section class="tabv on" data-view="home" aria-label="오늘"><div class="scroll" data-scroll data-pull><div class="body" id="v-home"></div></div></section>
     <section class="tabv" data-view="plan" aria-label="일정"><div class="scroll" data-scroll data-pull><div class="body" id="v-plan"></div></div></section>
     <section class="tabv" data-view="body" aria-label="몸"><div class="scroll" data-scroll data-pull><div class="body" id="v-health"></div></div></section>
@@ -43,7 +42,7 @@ R.setAttribute("data-theme",d?"dark":"light");R.style.fontSize=16*f+"px";})();
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript>KORA를 쓰려면 자바스크립트를 켜 주세요.</noscript>
-<script src="app.js?v=2026-12-30-1"></script>
-<script src="ai.js?v=2026-12-30-1"></script>
+<script src="app.js?v=2026-12-31-1"></script>
+<script src="ai.js?v=2026-12-31-1"></script>
 </body>
 </html>
