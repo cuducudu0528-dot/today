@@ -1,7 +1,7 @@
-/* KORA 2026-12-31-1 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
+/* KORA 2026-12-31-2 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
 (function(){
 "use strict";
-const APP_VER="2026-12-31-1";
+const APP_VER="2026-12-31-2";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -913,7 +913,9 @@ let hq=false;
 function heroSync(live){if(!heroC||!$("clk"))return;const t=Math.round(pk==null?heroC.now:pk),c=ctxAt(heroC,t),set=(i,v)=>{const e=$(i);if(e&&e.textContent!==v)e.textContent=v;};
   set("clk",clockStr(t));$("clk").setAttribute("aria-label","오늘, "+clockStr(t));set("hk",heroKick());set("hs",heroSay(focusOf(c),c));set("arcL",lightSay(t));
   const u=dayU(t),[a,b]=arcPaths(u),[x,y]=arcXY(u);$("arcN").setAttribute("d",a);$("arcF").setAttribute("d",b);$("arcS").setAttribute("transform","translate("+x.toFixed(1)+" "+y.toFixed(1)+")");$("arcM").setAttribute("opacity",skyAt(t).dark?1:0);
-  const r=$("dayR");if(!hold||pkA)r.value=clamp(t,360,1440);r.setAttribute("aria-valuetext",clockStr(t));const h=heroCard(c);if(h!==$("hcd").__h){$("hcd").innerHTML=h;$("hcd").__h=h;}const q=$("hch"),qh=heroChips(c);if(q&&q.__h!==qh){q.innerHTML=qh;q.__h=qh;}
+  const r=$("dayR");if(!hold||pkA)r.value=clamp(t,360,1440);r.setAttribute("aria-valuetext",clockStr(t));const h=heroCard(c);if(h!==$("hcd").__h){$("hcd").innerHTML=h;$("hcd").__h=h;}const q=$("hch"),qh=heroChips(c);if(q&&q.__h!==qh){   /* 누르는 중인 단추가 바뀌면 눌림이 사라지므로, 같은 단추면 표시만 고친다 */
+    const n=document.createElement("div");n.innerHTML=qh;const A=[...q.children],B=[...n.children];
+    if(A.length===B.length&&A.every((x,i)=>x.dataset.v===B[i].dataset.v&&x.textContent===B[i].textContent))A.forEach((x,i)=>{const p=x.classList.contains("press");x.className=B[i].className;if(p)x.classList.add("press");});else q.innerHTML=qh;q.__h=qh;}
   paintSky(t,live);}
 function heroRun(to,end){cancelAnimationFrame(pkA);const from=pk==null?nowMin():pk,ms=RM()?0:clamp(420+Math.abs(to-from)*2.2,500,1800),s0=performance.now();const f=n=>{const k=ms?clamp((n-s0)/ms,0,1):1,e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;pk=from+(to-from)*e;if(k<1){heroSync(true);pkA=requestAnimationFrame(f);}else{pkA=null;pk=to;heroSync(false);end&&end();}};if(ms)pkA=requestAnimationFrame(f);else f(0);}
 /* 잠시 뒤 지금으로 */
@@ -1306,7 +1308,14 @@ if(!CFG.key)setStatus("연결이 필요해요","off");else{load(true);if(dirty)f
 checkUpdate();minute();
 setInterval(()=>{if(document.visibilityState==="visible"&&!dirty)load(false);},5*60000);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>movePill(true));
+/* 못 받은 배경 그림은 인터넷이 돌아오거나 앱을 다시 열 때 한 번 더 받는다 */
+function skyRetry(){document.querySelectorAll("#sky img").forEach(i=>{if(i.complete&&!i.naturalWidth){const u=i.getAttribute("src");i.src="";i.src=u;}});}
+let skyN=0;$("sky").addEventListener("error",()=>{if(skyN++<6)setTimeout(skyRetry,500*skyN);},true);setTimeout(skyRetry,500);
+window.addEventListener("online",()=>{skyN=0;skyRetry();});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")skyRetry();});
 if("serviceWorker" in navigator&&location.protocol==="https:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+/* 늦게 끝난 옛 버전이 되살려 놓은 저장본을 치운다 (새 버전이 맡은 뒤에만) */
+function tidyCaches(){if(!("serviceWorker" in navigator)||!window.caches)return;navigator.serviceWorker.getRegistration().then(r=>{if(!r||!r.active||r.waiting||r.installing)return;return caches.keys().then(k=>k.includes("kora-"+APP_VER)&&Promise.all(k.filter(x=>/^kora-20/.test(x)&&x!=="kora-"+APP_VER).map(x=>caches.delete(x))));}).catch(()=>{});}
+setTimeout(tidyCaches,4000);
 window.__app={S,SCORE,ico,esc,openSheet,closeSheet,toast,mark:KORA_MARK,go,back,layer:chatLayer,top:topLayer,view:()=>aiName(viewNow()),_t:{ctx,judge,RULES,focusOf,clash,planItems,layers,paint,today:()=>today,set:d=>{today=Object.assign(today,d);},renderAll,setTab,go,back,hidden,hideRule,pace,until,norm,targetBed,setToday:x=>{TODAY=x;},metric,sleepOn},_h:{parseLog,sane,hist,keep,quality,compare,patterns,MET,avg,addDays,weightState,goalCheck,askLocal,redFlags,setGoal,goal,weekPlan,dump,restore,saveBody,bodyLog,resetBody:()=>{BLOG=null;}}};
 
 })();
