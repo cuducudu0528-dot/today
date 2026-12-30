@@ -1,7 +1,7 @@
-/* KORA 2026-12-29-6 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
+/* KORA 2026-12-30-1 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
 (function(){
 "use strict";
-const APP_VER="2026-12-29-6";
+const APP_VER="2026-12-30-1";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -72,6 +72,8 @@ function josa(w,a,b){w=String(w||"");const c=w.charCodeAt(w.length-1);if(c>=0xAC
 const arr=v=>Array.isArray(v)?v:[];
 const num=v=>{if(v===""||v==null)return null;const n=Number(v);return Number.isFinite(n)?n:null;};
 function hhmm(x){const t=x instanceof Date?x:new Date(x);return isNaN(t)?"":pad(t.getHours())+":"+pad(t.getMinutes());}
+/* 저장해 둔 값이 깨졌거나 모양이 달라도 화면이 멈추지 않게, 기대한 모양일 때만 쓴다 */
+function jget(k,def){let v=null;try{v=JSON.parse(ls(k)||"null");}catch(e){}return v&&typeof v==="object"&&(def===null||Array.isArray(v)===Array.isArray(def))?v:def;}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
 const avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;};
 const median=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);if(!a.length)return null;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2;};
@@ -165,7 +167,7 @@ function syncState(){
 /* ---------- 읽음 표시 ---------- */
 const seenAt=()=>Number(ls("ys_seen")||0);
 const isUnread=b=>{const t=new Date(b.createdAt).getTime();return!!t&&t>seenAt()&&!readIds().includes(bidOf(b));}
-const readIds=()=>{try{return JSON.parse(ls("ys_read")||"[]")||[];}catch(e){return[];}};;
+const readIds=()=>jget("ys_read",[]);
 function markSeen(){const m=S.briefs.reduce((x,b)=>Math.max(x,new Date(b.createdAt).getTime()||0),0);if(m>seenAt())ls("ys_seen",String(m));renderBadge();}
 
 /* ---------- 브리핑에서 꺼내 쓰는 값 ---------- */
@@ -226,7 +228,7 @@ const DRINK={"소주":[50,.165,"잔"],"맥주":[500,.045,"잔(500cc)"],"와인":
 function alcGrams(a){const d=a&&DRINK[a.type];return d&&a.n?Math.round(d[0]*d[1]*0.789*a.n):null;}
 function alcText(a){if(!a||!a.lv)return a&&a.lv===-1?"마심":"";return ALC[a.lv]+(a.type&&a.n?" · "+a.type+" "+a.n+"잔":"");}
 const SUPP_ALL=["종합비타민","비타민D","오메가3","마그네슘","유산균","철분","비타민C","비타민B군","루테인"];
-function mySupps(){try{const a=JSON.parse(ls("ys_supps")||"null");if(Array.isArray(a))return a;}catch(e){}return["종합비타민"];}
+function mySupps(){const a=jget("ys_supps",null);return Array.isArray(a)?a.filter(x=>typeof x==="string"&&x):["종합비타민"];}
 function setMySupps(a){ls("ys_supps",JSON.stringify(a));}
 
 /* ---------- 칩 공통 (data-pick 으로 어디서든 같은 동작) ---------- */
@@ -342,7 +344,18 @@ let saveTimer=null,saving=false,dirty=false,savedMsg="";
 function setSaved(t){savedMsg=t;const e=$("savedNote");if(e)e.textContent=t;}
 /* 2026-11-27-4: 기록이 앱을 나갔다 오면 사라지던 문제 —
    ① 누를 때마다 이 기기에도 바로 적어 둔다(ys_today) ② 앱을 내리는 순간 기다리지 않고 바로 저장 ③ 서버가 아직 옛 값을 돌려줘도 10분 동안은 방금 적은 값을 지킨다 */
-const LOCAL_KEEP_MS=10*60000;let localEditAt=0,syncing=false;
+const LOCAL_KEEP_MS=10*60000;let localEditAt=0,syncing=false,retryN=0;
+/* 2026-12-30: 못 보낸 채 날이 바뀐 기록은 날짜별로 따로 모아 두었다가(ys_pend) 연결되면 그 날짜로 보낸다 */
+const bodyOf=d=>Object.assign({},d,{workout:arr(d.workout).slice(),condition:arr(d.condition).length?d.condition.join(","):null,mood:arr(d.mood).join(","),supplement:arr(d.supplement).length?d.supplement.join(","):"FALSE",alcohol:serAlc(d.alcohol)});
+const pends=()=>jget("ys_pend",{});
+function stash(body,at){if(!body||!/^\d{4}-\d\d-\d\d$/.test(str(body.date)))return;const p=pends();p[body.date]={body,at:at||Date.now()};const min=addDays(TODAY,-30);Object.keys(p).forEach(d=>{if(d<min)delete p[d];});ls("ys_pend",JSON.stringify(p));S.days[body.date]=body;}
+function unstash(d,at){const p=pends();if(p[d]&&(at==null||p[d].at===at)){delete p[d];ls("ys_pend",JSON.stringify(p));}}
+let pending=false;
+async function sendPend(){if(pending||!CFG.key||!navigator.onLine)return;pending=true;
+  try{for(const d of Object.keys(pends()).sort()){const x=pends()[d];if(!x||!x.body||d===TODAY){unstash(d);continue;}
+    const r=await apiPost({action:"saveDay",day:x.body});if(!r||!r.ok)break;S.days[d]=x.body;unstash(d,x.at);}}catch(e){}finally{pending=false;}}
+/* 저장이 거절되거나 끊기면 5초 → 10초 → … 최대 2분 간격으로 다시 보낸다 */
+function retrySave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(dirty)flush();},Math.min(120000,5000*Math.pow(2,Math.min(5,retryN++))));}
 function persistLocal(synced){try{ls("ys_today",JSON.stringify({date:TODAY,day:today,at:localEditAt,synced:!!synced}));}catch(e){}}
 function readLocal(){try{const o=JSON.parse(ls("ys_today")||"null");return o&&o.date===TODAY&&o.day?o:null;}catch(e){return null;}}
 const sortK=v=>Array.isArray(v)?v.map(sortK):v&&typeof v==="object"?Object.keys(v).sort().reduce((o,k)=>(o[k]=sortK(v[k]),o),{}):v;
@@ -354,11 +367,11 @@ async function flush(urgent){
   if(!CFG.key){setSaved("연결이 필요해요");toast("먼저 KORA와 연결해 주세요");return;}
   if(!navigator.onLine){setSaved("오프라인 · 이 기기에 저장해 두고 연결되면 보낼게요");return;}   /* #0757 */
   if(saving){clearTimeout(saveTimer);saveTimer=setTimeout(flush,500);return;}
-  saving=true;dirty=false;const body=Object.assign({},today,{workout:today.workout.slice(),condition:today.condition.length?today.condition.join(","):null,mood:today.mood.join(","),supplement:today.supplement.length?today.supplement.join(","):"FALSE",alcohol:serAlc(today.alcohol)});
+  saving=true;dirty=false;const body=bodyOf(today),at=localEditAt,same=()=>body.date===TODAY;
   try{const res=await apiPost({action:"saveDay",day:body},urgent);
-    if(res&&res.ok){setSaved("✓ 저장됨 · "+hhmm(new Date()));S.days[TODAY]=body;if(!dirty)persistLocal(true);try{window.__aiDayFix&&window.__aiDayFix(body);}catch(e){}const n=$("savedNote");if(n){n.classList.remove("pop");void n.offsetWidth;n.classList.add("pop");}}
-    else{setSaved(res&&res.error==="key"?"비밀번호가 맞지 않아요":"저장하지 못했어요");dirty=true;}
-  }catch(err){setSaved("연결이 안 돼요 · 곧 다시 저장할게요");dirty=true;setTimeout(()=>{if(dirty)flush();},5000);}
+    if(res&&res.ok){retryN=0;setSaved("✓ 저장됨 · "+hhmm(new Date()));S.days[body.date]=body;if(same()&&!dirty)persistLocal(true);if(!same())unstash(body.date,at);try{window.__aiDayFix&&window.__aiDayFix(body);}catch(e){}const n=$("savedNote");if(n){n.classList.remove("pop");void n.offsetWidth;n.classList.add("pop");}}
+    else{const bad=res&&res.error==="key";if(!same())stash(body,at);else{setSaved(bad?"비밀번호가 맞지 않아요":"저장하지 못했어요 · 곧 다시 저장할게요");dirty=true;if(!bad)retrySave();}}
+  }catch(err){if(!same())stash(body,at);else{setSaved("연결이 안 돼요 · 곧 다시 저장할게요");dirty=true;retrySave();}}
   saving=false;
 }
 let loading=false;
@@ -367,23 +380,27 @@ async function load(show){
   if(loading)return;loading=true;if(show)setStatus("불러오는 중…","wait");
   try{const res=await apiGet(!!show);
     if(!res||!res.ok){setStatus(res&&res.error==="key"?"비밀번호가 맞지 않아요":"불러오지 못했어요","off");}
-    else{const next={};(res.days||[]).forEach(d=>{if(d&&d.date)next[d.date]=d;});S.days=next;
+    else{const next={};arr(res.days).forEach(d=>{if(d&&d.date)next[d.date]=d;});S.days=next;
+      {const p=pends();Object.keys(p).forEach(d=>{if(d===TODAY)return;const x=p[d],sv=next[d]?Date.parse(next[d].updatedAt):NaN;if(!x||!x.body||sv>x.at){unstash(d);return;}next[d]=x.body;});}   /* 서버에 더 새 기록이 있으면 그쪽을 따른다 */
       if(next[TODAY]&&!dirty&&!saving){const srv=normDay(TODAY,next[TODAY]);
         if(Date.now()-localEditAt>LOCAL_KEEP_MS||daySig(srv)===daySig(today)){today=srv;persistLocal(true);}
         else{dirty=true;flush();}}   /* 서버가 아직 옛 값 → 방금 적은 값을 지키고 다시 보낸다 */
       else if(!next[TODAY]&&localEditAt&&!dirty&&!saving&&Date.now()-localEditAt<=LOCAL_KEEP_MS){dirty=true;flush();}
-      S.briefs=(res.briefings||[]).filter(b=>b&&b.date).sort((a,b)=>str(b.createdAt).localeCompare(str(a.createdAt)));
+      S.briefs=arr(res.briefings).filter(b=>b&&b.date).sort((a,b)=>str(b.createdAt).localeCompare(str(a.createdAt)));
       if(res.health&&!res.health.error){S.health=normHealth(res.health);S.healthErr="";keep(S.health);}else{S.healthErr=res.health&&res.health.error?String(res.health.error):"건강 데이터가 비어 있어요";}   /* 실패해도 이전 건강 데이터는 그대로 보여 준다 */
       S.loadedAt=new Date();setStatus("최신 · "+hhmm(S.loadedAt)+" 업데이트","ok");
       ls("ys_cache",JSON.stringify({days:res.days,briefings:res.briefings,health:res.health||null}));
       const ae=document.activeElement;if(!(ae&&/INPUT|TEXTAREA/.test(ae.tagName)))renderAll(true);else renderBadge();}
   }catch(err){setStatus((err&&err.name==="AbortError"?"서버 응답이 늦어요":"연결이 안 돼요")+" · 저장된 내용을 보여 줘요 · 당겨서 다시 시도","off");}
   finally{loading=false;}
+  if(S.loadedAt)sendPend();
 }
-function loadLocal(){const o=readLocal();if(!o)return;localEditAt=Number(o.at)||0;
-  if(!o.synced||Date.now()-localEditAt<=LOCAL_KEEP_MS){const b=blankDay(TODAY);today=Object.assign(b,JSON.parse(JSON.stringify(o.day)),{date:TODAY});if(!today.alcohol||typeof today.alcohol!=="object")today.alcohol=b.alcohol;if(!o.synced)dirty=true;}}
-function loadCache(){try{const c=JSON.parse(ls("ys_cache")||"null");if(!c)return;(c.days||[]).forEach(d=>{if(d&&d.date)S.days[d.date]=d;});if(S.days[TODAY])today=normDay(TODAY,S.days[TODAY]);
-  S.briefs=(c.briefings||[]).filter(b=>b&&b.date).sort((a,b)=>str(b.createdAt).localeCompare(str(a.createdAt)));if(c.health&&!c.health.error)S.health=normHealth(c.health);}catch(e){}}
+function loadLocal(){const old=jget("ys_today",{});if(old.day&&typeof old.day==="object"&&old.date<TODAY&&!old.synced&&old.at)stash(bodyOf(normDay(old.date,Object.assign({},old.day,{condition:arr(old.day.condition).join(","),mood:arr(old.day.mood).join(","),supplement:arr(old.day.supplement).join(","),alcohol:serAlc(old.day.alcohol)}))),Number(old.at)||0);
+  if(old.date&&old.date<TODAY)ls("ys_today","null");
+  const o=readLocal();if(!o)return;localEditAt=Number(o.at)||0;
+  if(!o.synced||Date.now()-localEditAt<=LOCAL_KEEP_MS){const q=o.day;today=normDay(TODAY,Object.assign({},q,{condition:arr(q.condition).join(","),mood:arr(q.mood).join(","),supplement:arr(q.supplement).join(","),alcohol:q.alcohol&&typeof q.alcohol==="object"?serAlc(q.alcohol):""}));if(!o.synced)dirty=true;}}
+function loadCache(){try{const c=JSON.parse(ls("ys_cache")||"null");if(!c)return;arr(c.days).forEach(d=>{if(d&&d.date)S.days[d.date]=d;});if(S.days[TODAY])today=normDay(TODAY,S.days[TODAY]);
+  S.briefs=arr(c.briefings).filter(b=>b&&b.date).sort((a,b)=>str(b.createdAt).localeCompare(str(a.createdAt)));if(c.health&&!c.health.error)S.health=normHealth(c.health);}catch(e){}}
 /* Health Auto Export 요약에는 '침대 시간'·'깬 횟수'가 없을 수 있다 → 침대 시간은 잔 시간+깨어 있던 시간으로 채운다 */
 function normHealth(h){arr(h.sleep).forEach(x=>{if(x.inBed==null&&x.asleep!=null)x.inBed=x.asleep+(x.awakeMin||0);});return h;}
 /* =====================================================================
@@ -393,7 +410,8 @@ function normHealth(h){arr(h.sleep).forEach(x=>{if(x.inBed==null&&x.asleep!=null
    ===================================================================== */
 const OKR={"걸음":[0,100000],"안정심박":[25,180],"HRV":[1,300],"걷기심박":[40,220],"혈중산소":[70,100],"호흡수":[4,60],"활동에너지":[0,8000],"휴식에너지":[200,6000],"거리":[0,150],"운동시간":[0,1440],"스탠드시간":[0,1440],"VO2max":[10,90]};
 let HIST=null;
-function hist(){if(HIST)return HIST;try{HIST=JSON.parse(ls("ys_hist")||"null");}catch(e){}if(!HIST||HIST.v!==1||!HIST.d||!HIST.s)HIST={v:1,d:{},s:{}};return HIST;}
+function hist(){if(HIST)return HIST;try{HIST=JSON.parse(ls("ys_hist")||"null");}catch(e){}if(!HIST||HIST.v!==1||!HIST.d||!HIST.s||typeof HIST.d!=="object"||typeof HIST.s!=="object")HIST={v:1,d:{},s:{}};
+  Object.keys(HIST.d).forEach(d=>{const o=HIST.d[d];if(!o||typeof o!=="object"||Array.isArray(o))delete HIST.d[d];});Object.keys(HIST.s).forEach(d=>{const v=HIST.s[d];if(!Array.isArray(v)||!saneSleep({date:d,asleep:v[0]}))delete HIST.s[d];});return HIST;}
 function sane(k,v){const n=num(v);if(n==null)return null;const x=k==="혈중산소"&&n<=1&&n>0?n*100:n,r=OKR[k];return r&&(x<r[0]||x>r[1])?null:x;}
 const saneSleep=x=>x&&/^\d{4}-\d\d-\d\d$/.test(str(x.date))&&num(x.asleep)!=null&&x.asleep>=0&&x.asleep<=1200;
 function keep(H){if(!H)return;const h=hist(),min=addDays(TODAY,-400);let ch=false;
@@ -407,9 +425,10 @@ function quality(n){n=n||30;const H=S.health||{},o={miss:{},odd:[],dup:0,days:Ob
   const seen={};arr(H.sleep).forEach(x=>{if(seen[x.date])o.dup++;seen[x.date]=1;if(!saneSleep(x))o.odd.push([str(x.date),"수면",x.asleep]);});return o;}
 /* ---------- 목표 ---------- */
 const GDEF={step:8000,water:8,work:3};
-function goals(){let g={};try{g=JSON.parse(ls("ys_goal")||"{}")||{};}catch(e){}return Object.assign({},GDEF,g);}
+const GLIM={step:[1000,30000],water:[1,16],work:[0,7]};
+function goals(){const g=jget("ys_goal",{}),o={};Object.keys(GDEF).forEach(k=>{const n=num(g[k]);o[k]=n==null?GDEF[k]:clamp(Math.round(n),GLIM[k][0],GLIM[k][1]);});return o;}
 const goal=k=>goals()[k];
-function setGoal(k,v){const R={step:[1000,30000],water:[1,16],work:[0,7]}[k],g=goals();g[k]=clamp(v,R[0],R[1]);ls("ys_goal",JSON.stringify(g));}
+function setGoal(k,v){const R=GLIM[k],g=goals();g[k]=clamp(v,R[0],R[1]);ls("ys_goal",JSON.stringify(g));}
 /* ---------- 지표 하나로 꺼내기 ---------- */
 const MET={
  sleep:{n:"수면",u:"분",i:"moon",c:"--c-sleep",f:d=>{const x=sleepOn(d);return x?x.asleep:null;},t:hm,up:true},
@@ -443,10 +462,10 @@ function patterns(n){n=n||90;const out=[];let seed=12345;const rnd=()=>(seed=(se
    · 하루 값이 아니라 7일 평균으로 본다 · 28일 기울기로 감량기·유지기·증량기를 나눈다
    · 예상은 8번·21일 넘게 쌓였을 때만, 범위로 · 일주일 0.9kg(2파운드)보다 빠른 길은 만들지 않는다 */
 let BLOG=null;
-function bodyLog(){if(BLOG)return BLOG;try{BLOG=JSON.parse(ls("ys_body")||"{}")||{};}catch(e){BLOG={};}return BLOG;}
+function bodyLog(){if(BLOG)return BLOG;BLOG=jget("ys_body",{});Object.keys(BLOG).forEach(d=>{const b=BLOG[d];if(!/^\d{4}-\d\d-\d\d$/.test(d)||!b||!(num(b.kg)>=30&&num(b.kg)<=250))delete BLOG[d];});return BLOG;}
 function saveBody(d,kg,fat){const b=bodyLog();b[d]={kg:Math.round(kg*10)/10};if(fat!=null)b[d].fat=Math.round(fat*10)/10;ls("ys_body",JSON.stringify(b));}
 function delBody(d){delete bodyLog()[d];ls("ys_body",JSON.stringify(BLOG));}
-const bodyCfg=()=>{try{return JSON.parse(ls("ys_bodycfg")||"{}")||{};}catch(e){return{};}};
+const bodyCfg=()=>jget("ys_bodycfg",{});
 const smooth=(d,k)=>{const v=span(d,7).map(x=>{const b=bodyLog()[x];return b?b[k||"kg"]:null;}).filter(x=>x!=null);return v.length?avg(v):null;};
 function slope(k,n){const P=[];for(let i=0;i<n;i++){const b=bodyLog()[addDays(TODAY,-i)];if(b&&b[k]!=null)P.push([-i,b[k]]);}if(P.length<4)return null;const mx=avg(P.map(p=>p[0])),my=avg(P.map(p=>p[1]));let a=0,b=0;P.forEach(([x,y])=>{a+=(x-mx)*(y-my);b+=(x-mx)*(x-mx);});if(!b)return null;const m=a/b,res=Math.sqrt(P.reduce((s,[x,y])=>s+Math.pow(y-my-m*(x-mx),2),0)/Math.max(1,P.length-2));return{wk:m*7,se:res/Math.sqrt(b)*7,n:P.length,days:P[0][0]-P[P.length-1][0]};}
 function weightState(){const now=smooth(TODAY)??smooth(addDays(TODAY,-7)),s=slope("kg",28);if(now==null)return{none:true};const o={now,fat:smooth(TODAY,"fat"),s};
@@ -469,19 +488,19 @@ function parseLog(txt,now){const src=str(txt).trim(),o={src,foods:[],unknown:[],
   const eat=(re,fn)=>{s=s.replace(re,(...m)=>{const r=fn(m);return r===false?m[0]:" ";});};
   eat(new RegExp("(?:체중|몸무게)[은는이가]?\\s*(\\d{2,3}(?:\\.\\d+)?)\\s*(?:kg|킬로(?:그램)?)?","i"),m=>{const v=+m[1];if(v<30||v>250)return false;o.adds.push({k:"kg",v,t:"체중 "+v+"kg"});});
   eat(/체지방(?:률)?[은는이가]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:%|퍼센트|프로)?/,m=>{const v=+m[1];if(v<3||v>70)return false;o.adds.push({k:"fat",v,t:"체지방률 "+v+"%"});});
-  if(!nega){eat(new RegExp("(물|커피|아메리카노|라떼|소주|맥주|와인|위스키|막걸리)[을를은는도]?\\s*"+NUMR+"\\s*(잔|컵|병)"),m=>{const n=kn(m[2]);if(!n)return false;if(m[1]==="물")o.adds.push({k:"water",v:Math.round(n),t:"물 "+Math.round(n)+"잔"});else if(/커피|아메리카노|라떼/.test(m[1]))o.adds.push({k:"coffee",v:Math.round(n),t:"커피 "+Math.round(n)+"잔"});else{if(m[3]==="병"){return false;}o.adds.push({k:"alc",type:m[1],v:Math.round(n),t:m[1]+" "+Math.round(n)+"잔"});}});
-    eat(new RegExp("(?:^|\\s)(물|커피)[을를]?\\s*(?:마셨|마심|마셔)"),m=>{o.adds.push({k:m[1]==="물"?"water":"coffee",v:1,t:m[1]+" 1잔"});});}
+  if(!nega){eat(new RegExp("(물|커피|아메리카노|라떼|소주|맥주|와인|위스키|막걸리)[을를은는도]?\\s*"+NUMR+"\\s*(잔|컵|병)","g"),m=>{const n=kn(m[2]);if(!n)return false;if(m[1]==="물")o.adds.push({k:"water",v:Math.round(n),t:"물 "+Math.round(n)+"잔"});else if(/커피|아메리카노|라떼/.test(m[1]))o.adds.push({k:"coffee",v:Math.round(n),t:"커피 "+Math.round(n)+"잔"});else{if(m[3]==="병"){return false;}o.adds.push({k:"alc",type:m[1],v:Math.round(n),t:m[1]+" "+Math.round(n)+"잔"});}});
+    eat(new RegExp("(?:^|\\s)(물|커피)[을를]?\\s*(?:마셨|마심|마셔)","g"),m=>{o.adds.push({k:m[1]==="물"?"water":"coffee",v:1,t:m[1]+" 1잔"});});}
   if(/운동|했어|했다|조졌|걸었|뛰었|스트레칭/.test(s)&&!/운동 ?(안|못)/.test(s)){WORK.forEach(w=>{if(new RegExp("(^|\\s)"+w+"(이랑|랑|[ ,·을를와과도]|\\s|운동|하고|했)").test(s)){o.adds.push({k:"work",v:w,t:w+" 운동"});s=s.replace(w," ");}});if(/달리기|러닝|뛰었|자전거|수영/.test(s))o.adds.push({k:"work",v:"유산소",t:"유산소 운동"});}
   [[/지쳤|지침|녹초|너무 힘들/,1,"지침"],[/피곤|졸려/,2,"피곤"],[/컨디션.{0,4}보통|그저 그/,3,"보통"],[/컨디션.{0,4}(좋|괜찮)|몸이 가벼/,4,"좋음"],[/컨디션.{0,4}최고/,5,"최고"]].some(([re,v,t])=>{if(re.test(s)){o.adds.push({k:"cond",v,t:"컨디션 "+t});s=s.replace(re," ");return true;}return false;});
   const names=FOOD.map(f=>f[0]).concat(Object.keys(FALT)).sort((a,b)=>b.length-a.length);
-  if(!nega)names.forEach(n=>{const esc_=n.replace(/ /g,"\\s?");const re=new RegExp("(^|[\\s,·+&]|하고|이랑|랑|와|과|에)"+esc_+"(?=[\\s,·+&]|하고|이랑|랑|와|과|에|을|를|은|는|이|도|만|으로|로|$)(?:[을를은는이도만])?(?:\\s*"+NUMR+"\\s*(인분|그릇|공기|줄|조각|개|접시|마리|봉지?|판))?");let m;
-    while(m=re.exec(s)){const f=FOOD.find(x=>x[0]===(FALT[n]||n));let q=kn(m[2])||1;const before=s.slice(Math.max(0,m.index-4),m.index+1);if(!m[2]&&/반\s*$/.test(before))q=.5;if(q>10)q=1;const ex=o.foods.find(x=>x.f===f);if(!ex)o.foods.push({f,q,said:n});s=s.slice(0,m.index)+m[1]+" "+s.slice(m.index+m[0].length);}});
+  if(!nega)names.forEach(n=>{const esc_=n.replace(/ /g,"\\s?");const re=new RegExp("(^|[\\s,·+&]|하고|이랑|랑|와|과|에)"+esc_+"(?=[\\s,·+&]|하고|이랑|랑|와|과|에|을|를|은|는|이|도|만|으로|로|$)(?:[을를은는이도만])?(?:\\s*"+NUMR+"\\s*(인분|그릇|공기|줄|조각|개|접시|마리|봉지?|판)|\\s+(하나|둘|셋|넷)(?=[\\s,.]|$))?");let m;
+    while(m=re.exec(s)){const f=FOOD.find(x=>x[0]===(FALT[n]||n));let q=kn(m[2]||m[4])||1;const before=s.slice(Math.max(0,m.index-4),m.index+1);if(!m[2]&&/반\s*$/.test(before))q=.5;if(q>10)q=1;const ex=o.foods.find(x=>x.f===f);if(!ex)o.foods.push({f,q,said:n});s=s.slice(0,m.index)+m[1]+" "+s.slice(m.index+m[0].length);}});
   const ate=/먹|식사|점심|아침|저녁|야식|간식/.test(src);if(ate&&!nega)s.split(/[\s,·+&.]+/).forEach(w=>{w=w.replace(/(이랑|랑|하고|으로|에는|에서|에|[을를은는이가도와과로])$/,"");if(w.length<2||!/[가-힣]/.test(w)||STOP.test(w)||o.unknown.length>=4||o.unknown.includes(w))return;o.unknown.push(w);});
   o.foods.sort((a,b)=>src.replace(/\s/g,"").indexOf(a.said.replace(/\s/g,""))-src.replace(/\s/g,"").indexOf(b.said.replace(/\s/g,"")));
   if((o.foods.length||o.unknown.length)&&!o.slot)o.slot=h<10?"breakfast":h<16?"lunch":"dinner";return o;}
 /* 먹은 것 영양: 추정치. 이 기기에만 저장한다 */
-function mealsOf(d){let m={};try{m=JSON.parse(ls("ys_meals")||"{}")||{};}catch(e){}return m[d]||[];}
-function saveMeals(d,list){let m={};try{m=JSON.parse(ls("ys_meals")||"{}")||{};}catch(e){}if(list.length)m[d]=list;else delete m[d];const min=addDays(TODAY,-400);Object.keys(m).forEach(k=>{if(k<min)delete m[k];});ls("ys_meals",JSON.stringify(m));}
+function mealsOf(d){return arr(jget("ys_meals",{})[d]).filter(x=>x&&typeof x.n==="string"&&num(x.q)>0);}
+function saveMeals(d,list){const m=jget("ys_meals",{});if(list.length)m[d]=list;else delete m[d];const min=addDays(TODAY,-400);Object.keys(m).forEach(k=>{if(k<min)delete m[k];});ls("ys_meals",JSON.stringify(m));}
 function nutri(list){const t={kcal:0,c:0,p:0,f:0,n:0,un:0};list.forEach(x=>{const f=FOOD.find(y=>y[0]===x.n);if(!f){t.un++;return;}t.n++;t.kcal+=f[2]*x.q;t.c+=f[3]*x.q;t.p+=f[4]*x.q;t.f+=f[5]*x.q;});return t;}
 /* 술: 최근 30일 */
 function alc30(){let days=0,g=0,rec=0;for(let i=0;i<30;i++){const x=dayData(addDays(TODAY,-i));if(!x||(addDays(TODAY,-i)!==TODAY&&!S.days[addDays(TODAY,-i)]))continue;rec++;if(x.alcohol.lv){days++;g+=alcGrams(x.alcohol)||0;}}return{days,g,rec};}
@@ -499,7 +518,7 @@ function askLocal(q){const s=str(q),k=/체중|몸무게/.test(s)?"weight":/변�
   if(/합|총|모두/.test(s)&&["step","kcal","ex","water"].includes(k))return{t:lab+" "+M.n+" 합계는 "+M.t(v.reduce((a,x)=>a+x,0))+"예요",note,n:P.length,k};
   return{t:lab+(ids.length>1?" 평균 ":" ")+M.n+(/[심동분]$/.test(M.n)?"은":"은(는)").replace("은(는)",josa(M.n,"은","는").slice(M.n.length))+" "+M.t(avg(v))+"예요",note,n:P.length,k};}
 /* 이번 주 운동 계획: 횟수·피할 부위·오늘 컨디션만으로 만드는 단순한 배치 */
-const wcfg=()=>{try{return Object.assign({avoid:[]},JSON.parse(ls("ys_work")||"{}"));}catch(e){return{avoid:[]};}};
+const wcfg=()=>{const w=jget("ys_work",{});return Object.assign({},w,{avoid:arr(w.avoid)});};
 function weekPlan(){const n=goal("work"),av=wcfg().avoid,dow=(parseYmd(TODAY).getDay()+6)%7,mon=addDays(TODAY,-dow),ids=span(addDays(mon,6),7);const done=ids.filter(d=>d<=TODAY).filter(d=>{const x=dayData(d);return x&&x.workout.some(w=>w!=="스트레칭");});
   const POOL=[["하체","무릎"],["등","어깨"],["가슴","손목"],["어깨","어깨"],["유산소","무릎"]].filter(x=>!av.includes(x[1])&&!(x[0]==="등"&&av.includes("손목")));if(!POOL.length)POOL.push(["스트레칭",""]);
   let left=Math.max(0,n-done.length),rest=ids.filter(d=>d>=TODAY&&!done.includes(d)),low=SCORE.condition(TODAY).score;if(low!=null&&low<55)rest=rest.filter(d=>d!==TODAY);const pick=[];rest.forEach((d,i)=>{if(left>0&&(i%2===0||rest.length-i<=left)&&pick.length<left)pick.push(d);});
@@ -512,7 +531,7 @@ function goalPace(){const dow=(parseYmd(TODAY).getDay()+6)%7,mon=addDays(TODAY,-
 const DKEYS=["ys_hist","ys_body","ys_bodycfg","ys_meals","ys_goal","ys_work","ys_supps"];
 const dump=()=>JSON.stringify({app:"KORA",v:1,at:ymd(new Date()),data:DKEYS.reduce((o,k)=>{const v=ls(k);if(v)o[k]=JSON.parse(v);return o;},{})});
 function restore(t){let j;try{j=JSON.parse(t);}catch(e){return"파일을 읽지 못했어요";}if(!j||j.app!=="KORA"||!j.data)return"KORA 백업 파일이 아니에요";
-  const bad=DKEYS.some(k=>j.data[k]!=null&&typeof j.data[k]!=="object");if(bad)return"파일 내용이 맞지 않아요";const cur=hist();DKEYS.forEach(k=>{const v=j.data[k];if(v==null)return;if(k==="ys_hist"){if(v.v===1&&v.d&&v.s){cur.d=Object.assign({},v.d,cur.d);cur.s=Object.assign({},v.s,cur.s);ls(k,JSON.stringify(cur));}}else if(k==="ys_body"||k==="ys_meals"){ls(k,JSON.stringify(Object.assign({},v,JSON.parse(ls(k)||"{}"))));}else ls(k,JSON.stringify(v));});BLOG=null;return"";}
+  const bad=DKEYS.some(k=>j.data[k]!=null&&typeof j.data[k]!=="object");if(bad)return"파일 내용이 맞지 않아요";const cur=hist();DKEYS.forEach(k=>{const v=j.data[k];if(v==null)return;if(k==="ys_hist"){if(v.v===1&&v.d&&v.s){cur.d=Object.assign({},v.d,cur.d);cur.s=Object.assign({},v.s,cur.s);ls(k,JSON.stringify(cur));HIST=null;}}else if(k==="ys_body"||k==="ys_meals"){ls(k,JSON.stringify(Object.assign({},v,jget(k,{}))));}else ls(k,JSON.stringify(v));});BLOG=null;return"";}
 
 /* =====================================================================
    이동 엔진 — 탭 · 화면(page) · 시트(sheet) · 대화(chat)를 한 줄로 쌓는다
@@ -567,7 +586,7 @@ function mountPage(id,anim,src){const p=PAGES[id],ex=exG(id);if(ex&&!src&&!layer
   const layer={type:"page",id,el,shade,ex:!!ex,focus:document.activeElement};
   const base=layers.length?layers[layers.length-1].el:$("root");
   $("stackRoot").appendChild(shade);$("stackRoot").appendChild(el);layers.push(layer);
-  bindScroller(el.firstChild);renderPage(id);syncInert();
+  bindScroller(el.firstChild);renderPage(id);syncInert();if(anim)freshen(el);
   hands();const grow=ex&&layers.length===1;layer.flat=grow;if(grow){shade.style.opacity="0";if(anim&&!RM()&&el.animate){if(src)expandIn(layer,src);else{layer.an=[el.animate([{opacity:0},{opacity:1}],{duration:220})];layer.an[0].finished.then(()=>{layer.an=null;},()=>{});}}}
   else if(anim&&!RM()){el.style.transform="translate3d(100%,0,0)";shade.style.opacity="0";
     glide(el,"translate3d(0,0,0)",T_PAGE,()=>{el.style.transform="";el.style.transition="";});glide(base,"translate3d(-24%,0,0)",T_PAGE);fade(shade,"1",T_PAGE);}
@@ -671,7 +690,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-back],[dat
   else if(b.dataset.go)go(b.dataset.go);else if(b.closest("#tabs"))setTab(b.dataset.tab);});
 document.addEventListener("keydown",e=>{const t=topLayer();
   if(e.key==="Escape"&&t&&t.type!=="chat"){back();return;}
-  if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229&&e.target&&e.target.id){const m={mealIn:'[data-act="mealSave"]',suppIn:'[data-act="suppAdd"]',lunchIn:"#lunchSave",keyIn:"#keySave"}[e.target.id];const b=m&&document.querySelector(m);if(b){e.preventDefault();b.click();}}
+  if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229&&e.target&&e.target.id){const m={mealIn:'[data-act="mealSave"]',suppIn:'[data-act="suppAdd"]',lunchIn:"#lunchSave",keyIn:"#keySave",qaIn:'[data-act="qa"]',wKg:'[data-act="wsave"]',wFat:'[data-act="wsave"]',wGoal:'[data-act="wgoal"]',wCm:'[data-act="wgoal"]'}[e.target.id];const b=m&&document.querySelector(m);if(b){e.preventDefault();b.click();}}
   if(e.target.closest&&e.target.closest("#tabs")&&/^Arrow(Left|Right)$/.test(e.key)){const i=TABS.findIndex(x=>x[0]===tab),n=TABS[(i+(e.key==="ArrowRight"?1:3))%4][0];setTab(n);document.querySelector('#tabs [data-tab="'+n+'"]').focus();}});
 $("sheetClose").innerHTML=ico("x","ico-sm");$("sheetClose").onclick=()=>closeSheet();$("scrim").onclick=()=>closeSheet();
 /* 누르는 느낌: 손을 대면 바로 눌리고, 스크롤로 바뀌면 풀린다 */
@@ -710,15 +729,20 @@ document.addEventListener("touchstart",e=>{const t=e.target,path=e.composedPath(
    ===================================================================== */
 const norm=s=>noEmo(str(s)).replace(/[\s\[\]()·,.!~-]/g,"").toLowerCase();
 function planItems(date){const out=[],H=S.health;
-  arr(H&&H.events).forEach((e,i)=>{if(str(e.start).slice(0,10)!==date)return;const all=/종일/.test(str(e.start))||!/\d{1,2}:\d{2}/.test(str(e.start));const en=str(e.end);
-    out.push({id:"A"+i,time:all?"종일":hhmmStr(e.start),end:!all&&/\d{1,2}:\d{2}/.test(en)&&(!/^\d{4}-/.test(en)||en.slice(0,10)===date)?hhmmStr(en):"",title:str(e.title),cal:str(e.cal),loc:str(e.loc),memo:str(e.memo||e.notes),src:"A"});});
+  arr(H&&H.events).forEach((e,i)=>{const sd=str(e.start).slice(0,10),en=str(e.end),ed=/^\d{4}-\d\d-\d\d/.test(en)?en.slice(0,10):"";
+    /* 여러 날 이어지는 일정은 가운데 날과 마지막 날에도 보여 준다 (밤 12시에 끝나면 그 전날까지) */
+    const mid=sd<date&&ed>=date&&!(ed===date&&/ 0?0:00/.test(en)),long=ed>sd;if(sd!==date&&!mid)return;const all=mid||/종일/.test(str(e.start))||!/\d{1,2}:\d{2}/.test(str(e.start));
+    out.push({id:"A"+i,time:all?"종일":hhmmStr(e.start),end:!all&&/\d{1,2}:\d{2}/.test(en)&&(!/^\d{4}-/.test(en)||en.slice(0,10)===date)?hhmmStr(en):"",title:str(e.title),cal:str(e.cal),loc:str(e.loc),memo:str(e.memo||e.notes),src:"A",range:long?shortDate(sd)+" ~ "+shortDate(ed)+(/\d{1,2}:\d{2}/.test(en)?" "+hhmmStr(en):""):"",late:long&&!mid&&!(/ 0?0:00/.test(en)&&ed===addDays(sd,1))});});
   arr(H&&H.reminders).forEach((r,i)=>{if(str(r.due).slice(0,10)!==date||/생일/.test(str(r.list))||/^(출근|퇴근)$/.test(str(r.title).trim()))return;const t=hhmmStr(r.due);
     out.push({id:"R"+i,time:t==="—"?"":t,end:"",title:str(r.title),cal:str(r.list),loc:"",memo:str(r.memo),src:"R"});});
   const b=S.briefs.find(x=>str(x.date)===date&&arr(x.schedule).length);
   if(b)arr(b.schedule).forEach((s,i)=>{const t=str(s.time),ti=str(s.text);if(!ti||out.some(o=>(o.time===t||!/^\d/.test(t))&&(norm(o.title)===norm(ti)||norm(ti).includes(norm(o.title))&&norm(o.title).length>3)))return;
     out.push({id:"B"+i,time:/^\d{1,2}:\d{2}/.test(t)?hhmmStr(t).padStart(5,"0"):/종일/.test(t)?"종일":"",end:"",title:ti,cal:"브리핑",loc:"",memo:"",src:"B"});});
-  const key=o=>o.time==="종일"?"00":o.time?o.time.padStart(5,"0"):"99";out.forEach(o=>{if(/^\d/.test(o.time))o.time=o.time.padStart(5,"0");o.m=minOfDay(o.time);o.em=minOfDay(o.end);});
+  const key=o=>o.time==="종일"?"00":o.time?o.time.padStart(5,"0"):"99";out.forEach(o=>{if(/^\d/.test(o.time))o.time=o.time.padStart(5,"0");o.m=minOfDay(o.time);o.em=minOfDay(o.end);if(o.late&&o.m!=null)o.em=1440;});
   return out.sort((a,b)=>key(a).localeCompare(key(b))||a.src.localeCompare(b.src));}
+/* "비교적·비슷·준비·눈에 띄게"를 비나 눈으로 읽지 않게: 낱말로 서 있는 비·눈만 센다. "비 소식 없음", "비 그친 뒤"는 뺀다 */
+function wet(t){const s=str(t).replace(/(비|눈)\s*(소식|예보)?\s*[은는이가도]?\s*(없|안\s|그치|그친|그쳐|그침|멎)/g," "),W="(?=$|[^가-힣]|[가는은도나와를만]|이\\s|소식|예보|바람|구름|올|오[고는다]|온|옴|내[리려]|예요|이에요)";
+  return{rain:new RegExp("(^|[^가-힣]|약한|강한|봄|여름|가을|겨울|밤|이슬|가랑|보슬|장맛|소낙|여우)비"+W).test(s)||/소나기|호우|폭우|장마|빗/.test(s),snow:new RegExp("(^|[^가-힣]|함박|첫|싸락|진)눈"+W).test(s)&&!/눈이?\s*부/.test(s)||/진눈깨비|폭설|대설|눈발|눈비|눈길/.test(s)};}
 const DUE=/마감|제출|까지|납부|결제/,BAG=/🎒|준비물|챙기|지참/;
 function until(m){if(m<1)return"지금";const h=Math.floor(m/60),r=m%60;return h?h+"시간"+(r?" "+r+"분":""):r+"분";}
 const sleepDebt=()=>lastSleeps(7).reduce((a,x)=>a+Math.max(0,420-(x.asleep||0)),0);
@@ -744,8 +768,8 @@ const RULES=[
 {k:"due-7",g:"due",i:"cal",s:34,if:c=>c.soon.some(x=>x.d>=4&&x.d<=7),t:c=>c.soon.find(x=>x.d>=4).title,y:c=>"D-"+c.soon.find(x=>x.d>=4).d+" 마감",f:c=>c.soon.filter(x=>x.d>=4).map(x=>shortDate(x.day)+" "+x.title),a:c=>["그날 보기","day:"+c.soon.find(x=>x.d>=4).day]},
 {k:"bag-tmr",g:"bag",i:"check",s:70,if:c=>c.hr>=18&&c.tmr.some(x=>BAG.test(x.title+x.memo)),t:()=>"내일 준비물 미리 챙기기",y:c=>noEmo(c.tmr.find(x=>BAG.test(x.title+x.memo)).title),f:c=>c.tmr.filter(x=>BAG.test(x.title+x.memo)).map(x=>x.title+(x.memo?" — "+x.memo:"")),a:()=>["내일 보기","day:+1"]},
 {k:"bag-today",g:"bag",i:"check",s:78,if:c=>c.hr<12&&c.items.some(x=>BAG.test(x.title+x.memo)&&(x.m==null||x.m>c.now)),t:()=>"나가기 전 준비물 확인",y:c=>noEmo(c.items.find(x=>BAG.test(x.title+x.memo)).title),f:c=>c.items.filter(x=>BAG.test(x.title+x.memo)).map(x=>x.title+(x.memo?" — "+x.memo:"")),a:()=>["일정 보기","tab:plan"]},
-{k:"rain",g:"wx",i:"cloud",s:76,if:c=>c.hr<19&&/비|소나기|호우/.test(c.w)&&!/비\s*(없|안)|비 소식 없/.test(c.w),t:()=>"우산 챙기기",y:c=>str(c.wt.note)||str(c.wt.value),f:c=>["아침 브리핑 날씨: "+str(c.wt.value)+" "+str(c.wt.note)]},
-{k:"snow",g:"wx",i:"cloud",s:76,if:c=>c.hr<19&&/눈|빙판|한파/.test(c.w)&&!/눈\s*(없|안)/.test(c.w),t:()=>"길이 미끄러울 수 있어요",y:c=>str(c.wt.note)||str(c.wt.value),f:c=>["아침 브리핑 날씨: "+str(c.wt.value)+" "+str(c.wt.note)]},
+{k:"rain",g:"wx",i:"cloud",s:76,if:c=>c.hr<19&&wet(c.w).rain,t:()=>"우산 챙기기",y:c=>str(c.wt.note)||str(c.wt.value),f:c=>["아침 브리핑 날씨: "+str(c.wt.value)+" "+str(c.wt.note)]},
+{k:"snow",g:"wx",i:"cloud",s:76,if:c=>c.hr<19&&(wet(c.w).snow||/빙판|한파/.test(c.w)),t:()=>"길이 미끄러울 수 있어요",y:c=>str(c.wt.note)||str(c.wt.value),f:c=>["아침 브리핑 날씨: "+str(c.wt.value)+" "+str(c.wt.note)]},
 {k:"dust",g:"wx",i:"wind",s:62,if:c=>c.hr<19&&/미세먼지[^·,]*나쁨|황사/.test(c.w),t:()=>"마스크 챙기기",y:c=>str(c.wt.note),f:c=>["아침 브리핑 날씨: "+str(c.wt.note)]},
 {k:"busy",g:"load",i:"cal",s:46,if:c=>c.hr<12&&c.ev.length>=4,t:c=>"오늘은 일정이 "+c.ev.length+"개예요",y:c=>"가장 이른 건 "+c.ev[0].time+", 마지막은 "+c.ev[c.ev.length-1].time,f:c=>c.ev.map(x=>x.time+" "+x.title),a:()=>["일정 보기","tab:plan"]},
 {k:"busy-tmr",g:"load",i:"cal",s:48,if:c=>c.hr>=18&&c.tmr.filter(x=>x.m!=null&&x.src!=="R").length>=4,t:()=>"내일 일정이 몰려 있어요",y:c=>"시간이 정해진 일정 "+c.tmr.filter(x=>x.m!=null&&x.src!=="R").length+"개",f:c=>c.tmr.filter(x=>x.m!=null&&x.src!=="R").map(x=>x.time+" "+x.title),a:()=>["내일 보기","day:+1"]},
@@ -779,8 +803,8 @@ const RULES=[
 ];
 const pace=m=>Math.round(goal("water")*lin(m/60,7,21));
 function clash(ev,now){for(let i=0;i<ev.length;i++)for(let j=i+1;j<ev.length;j++){const a=ev[i],b=ev[j];if(b.m<now||norm(a.title)===norm(b.title))continue;if(a.em!=null&&a.em>a.m?b.m<a.em:b.m===a.m)return[a,b];}return null;}
-function hidden(){try{const h=JSON.parse(ls("ys_hide")||"null");return h&&h.date===TODAY?h.k:[];}catch(e){return[];}}
-function skips(){try{return JSON.parse(ls("ys_skip")||"{}")||{};}catch(e){return{};}}
+function hidden(){const h=jget("ys_hide",{});return h.date===TODAY&&Array.isArray(h.k)?h.k:[];}
+function skips(){return jget("ys_skip",{});}
 function judge(c){const hid=hidden(),sk=skips(),used=new Set(),out=[];
   RULES.forEach(r=>{if(hid.includes(r.k))return;let ok=false;try{ok=!!r.if(c);}catch(e){}if(!ok)return;
     try{const o={k:r.k,g:r.g,i:r.i,t:ttl(r.t(c)),y:r.y(c),f:(r.f?r.f(c):[]).filter(Boolean),a:r.a?r.a(c):null,s:r.s-(r.s<80?Math.min(18,Math.max(0,(sk[r.k]||0)-2)*6):0)};if(o.t)out.push(o);}catch(e){}});
@@ -841,7 +865,7 @@ function cGrid(c){const n=c.night,w=wxOf(c),st=c.steps!=null?c.steps:c.ystep,G=g
     +stTile("water","water","물",nm("w",today.water)+'<small>잔</small>',"목표 "+goal("water")+"잔",cupOb(),{b:'<button class="addw" data-act="water+" data-lp="water" aria-label="물 한 잔 더하기, 꾹 누르면 한 잔 빼기">'+ico("plus")+'</button>',a:today.water+"잔"})
     +stTile("wx",w.g,"날씨",esc(w.big),w.s,obj(w.o),{c:(w.big.length>5?"lg ":"")+"o-"+w.o})+'</div>';}
 function cBody(c){const L=c.L;const n=c.night;const t=L.score!=null?L.head:n?"지난밤 "+hm(n.asleep)+" 잤어요. 점수를 내려면 기록이 더 필요해요.":c.age==null?"건강 자료를 기다려요. 폰 뒤를 톡톡해 주세요.":"지난밤 수면이 아직 없어요. 폰 뒤를 톡톡하면 들어와요.";
-  return'<button class="bline tap" data-go="body">'+(L.score!=null?'<strong>'+nm("cs",L.score)+'</strong>':"")+'<span>'+esc(t).replace(/\)(?=[가-힣])/g,")\u2060")+'</span>'+ico("chev","ico-sm rc")+'</button>';}
+  return'<button class="bline tap" data-go="body">'+(L.score!=null?'<strong>'+nm("cs",L.score)+'</strong>':"")+'<span>'+esc(t).replace(/\)(?=[가-힣])/g,")\u2060").replace(/\(/g,"(\u2060")+'</span>'+ico("chev","ico-sm rc")+'</button>';}
 function cLog(c){const d=today,q=(at,i,cl,l,v,on,ar)=>'<button class="q'+(on?" on":"")+'" '+at+' aria-label="'+ar+'"><span class="ri '+cl+'">'+ico(i)+'</span><b>'+v+'</b><small>'+l+'</small></button>';
   const mood=d.condition.length?COND[d.condition[d.condition.length-1]-1][2]:d.mood[0]||"—";const rest=[d.supplement.length,d.alcohol.lv,d.workout.length,d.breakfast||d.lunch||d.dinner].filter(Boolean).length;
   return'<div class="qs"><div class="q3">'+q('data-act="coffee+" data-lp="coffee"',"coffee","c-caf","커피",nm("c",d.coffee)+'<em>잔</em>',d.coffee>0,"커피 "+d.coffee+"잔, 누르면 한 잔 더하고 꾹 누르면 한 잔 빼요")+q('data-act="picker" data-p="cond"',"smile","c-mood","컨디션",esc(mood),d.condition.length+d.mood.length>0,"컨디션 "+mood+", 눌러서 기록")+q('data-go="log"',"plus","c-more","전체 기록",rest?nm("r",rest)+'<em>개</em>':"—",rest>0,"오늘 기록 모두 보기")+'</div><button class="sayb tap" data-act="say">'+ico("mic","ico-sm")+'<span>말하듯 기록</span><small>점심은 김치찌개와 밥</small></button></div>';}
@@ -871,7 +895,7 @@ function renderHome(){applyLunchDefault();const c=ctx(),d=parseYmd(TODAY);const 
 /* ---------- 일정 ---------- */
 function renderPlan(){if(!planDay)planDay=TODAY;const c=ctx(),base=addDays(TODAY,-parseYmd(TODAY).getDay()+planWeek*7);const days=Array.from({length:7},(_,i)=>addDays(base,i));const m=parseYmd(planDay);
   const it=planItems(planDay),H=S.health,isT=planDay===TODAY,diff=Math.round((parseYmd(planDay)-parseYmd(TODAY))/864e5);const out=diff>6||diff<0;
-  const strip='<div class="card week" id="week"><button class="ib sm" data-act="wk-" aria-label="지난주"'+(planWeek<=-1?" disabled":"")+'>'+ico("chev","ico-sm flip")+'</button><div class="wk" data-hs>'+days.map(d=>{const n=planItems(d).length,w=parseYmd(d).getDay();return'<button class="wd'+(d===planDay?" on":"")+(d===TODAY?" today":"")+(w===0||HOLI.includes(d)?" sun":"")+'" data-pd="'+d+'" aria-pressed="'+(d===planDay)+'" aria-label="'+korDate(d)+", 일정 "+n+'개"><small>'+WEEK[w]+'</small><b>'+parseYmd(d).getDate()+'</b><i class="'+(n?"has":"")+'"></i></button>';}).join("")+'</div><button class="ib sm" data-act="wk+" aria-label="다음 주"'+(planWeek>=1?" disabled":"")+'>'+ico("chev","ico-sm")+'</button></div>';
+  const strip='<div class="card week" id="week"><button class="ib sm" data-act="wk-" aria-label="지난주"'+(planWeek<=-1?" disabled":"")+'>'+ico("chev","ico-sm flip")+'</button><span class="wkl">'+shortDate(days[0]).replace(/\(.*/,"")+" – "+shortDate(days[6]).replace(/\(.*/,"")+'</span><div class="wk" data-hs>'+days.map(d=>{const n=planItems(d).length,w=parseYmd(d).getDay();return'<button class="wd'+(d===planDay?" on":"")+(d===TODAY?" today":"")+(w===0||HOLI.includes(d)?" sun":"")+'" data-pd="'+d+'" aria-pressed="'+(d===planDay)+'" aria-label="'+korDate(d)+", 일정 "+n+'개"><small>'+WEEK[w]+'</small><b>'+parseYmd(d).getDate()+'</b><i class="'+(n?"has":"")+'"></i></button>';}).join("")+'</div><button class="ib sm" data-act="wk+" aria-label="다음 주"'+(planWeek>=1?" disabled":"")+'>'+ico("chev","ico-sm")+'</button></div>';
   
   const clashT=clash(it.filter(x=>x.m!=null&&x.src!=="R"),isT?c.now:0);
   const notes=S.briefs.filter(b=>(b.kind==="출발"&&str(b.date)>=TODAY)||(b.kind==="마감"&&str(b.date)===TODAY)).slice(0,3);
@@ -887,7 +911,7 @@ function renderPlan(){if(!planDay)planDay=TODAY;const c=ctx(),base=addDays(TODAY
 function findItem(code){let d=TODAY,id=code;if(code[0]==="T"){d=addDays(TODAY,1);id=code.slice(1);}else if(code[0]==="D"){d=code.slice(1,11);id=code.slice(12);}return[d,planItems(d).find(x=>x.id===id)];}
 function openEvent(code){const[d,x]=findItem(code);if(!x)return;const now=new Date(),nm_=now.getHours()*60+now.getMinutes(),left=d===TODAY&&x.m!=null?x.m-nm_:null;
   const kv=(k,v)=>v?'<div class="kv"><small>'+k+'</small><b>'+v+'</b></div>':"";
-  openSheet(x.src==="R"?"미리 알림":"일정",'<h2 class="sh">'+esc(x.title)+'</h2>'+(left!=null&&left>0?'<p class="sl">'+until(left)+' 뒤</p>':"")+'<div class="kvs">'+kv("날짜",korDate(d))+kv("시간",x.time?esc(x.time)+(x.end?" – "+esc(x.end):""):"시간 정하지 않음")+kv("장소",esc(x.loc))+kv(x.src==="B"?"출처":"목록",esc(x.cal))+'</div>'+(x.memo?'<div class="memo">'+esc(x.memo)+'</div>':"")+
+  openSheet(x.src==="R"?"미리 알림":"일정",'<h2 class="sh">'+esc(x.title)+'</h2>'+(left!=null&&left>0?'<p class="sl">'+until(left)+' 뒤</p>':"")+'<div class="kvs">'+kv("날짜",x.range?esc(x.range):korDate(d))+kv("시간",x.time?esc(x.time)+(x.end?" – "+esc(x.end):""):"시간 정하지 않음")+kv("장소",esc(x.loc))+kv(x.src==="B"?"출처":"목록",esc(x.cal))+'</div>'+(x.memo?'<div class="memo">'+esc(x.memo)+'</div>':"")+
     (window.AIP&&ls("ai_token")?'<button class="btn soft wide" data-ask="'+esc("'"+x.title+"' ("+shortDate(d)+" "+(x.time||"")+") 준비할 것 알려 줘")+'">KORA에게 준비할 것 물어보기</button>':"")+(x.src!=="B"?'<p class="foot">바꾸거나 완료하려면 Apple '+(x.src==="R"?"미리 알림":"캘린더")+'에서 해 주세요. 다음 백업 때 반영돼요.</p>':""));}
 
 /* ---------- 몸 ---------- */
@@ -964,8 +988,8 @@ water:{title:"물",render(){const w=today.water,G=goal("water"),NK=["","한","�
   return[["scn",scene(w?"물 "+k(w)+".":"물 한 잔부터.",w>=G?"오늘 목표를 채웠어요.":k(G-w)+(w?"만 더 마셔요.":"이 오늘 목표예요."),cupOb(),{c:"cupw",cta:'<button class="btn" data-act="water+">한 잔 마셨어요</button><button class="btn line" data-act="water-"'+(w?"":" disabled")+'>되돌리기</button>'})],
     ["w",hd("최근 7일",'<span class="cap">'+(past.length?"하루 평균 "+(Math.round(avg(past)*10)/10)+"잔":"")+'</span>')+card(bars(ids,(d)=>v[ids.indexOf(d)],{goal:G,goalT:G+"잔",color:"var(--c-water)",say:x=>x+"잔"}))],
     ["g",card(row({go:"goals",i:"check",c:"c-water",t:"하루 목표",s:G+"잔 · 바꾸려면 누르세요"})+row({go:"log",i:"plus",c:"c-accent",t:"오늘 기록",s:"커피 · 식사 · 영양제 · 운동"}),"list")]];}},
-wx:{title:"날씨",render(){const c=ctx(),w=wxOf(c),b=morningBrief()||heroBrief(),al=b?arr(b.alerts).map(x=>noEmo(str(x))).filter(x=>/비|눈|바람|미세|더위|추위|한파|폭염|기온|우산/.test(x)):[],R=judge(c).filter(o=>["rain","snow","dust"].includes(o.k));const out=c.ev.filter(x=>x.m>c.now&&x.loc);
-  return[["scn",scene(esc(w.big==="—"?"소식이 없어요":w.big)+".",w.k==="wet"?(w.big===w.n?/눈/.test(w.n)?"길이 미끄러울 수 있어요.":"나갈 때 우산 챙기세요.":esc(w.n)+"."):w.k==="none"?"아침 브리핑이 오면 알려 드려요.":w.n?esc(w.n)+".":"아침 브리핑 기준이에요.",obj(w.o))],
+wx:{title:"날씨",render(){const c=ctx(),w=wxOf(c),b=morningBrief()||heroBrief(),al=b?arr(b.alerts).map(x=>noEmo(str(x))).filter(x=>wet(x).rain||wet(x).snow||/바람|미세|더위|추위|한파|폭염|기온|우산/.test(x)):[],R=judge(c).filter(o=>["rain","snow","dust"].includes(o.k));const out=c.ev.filter(x=>x.m>c.now&&x.loc);
+  return[["scn",scene(esc(w.big==="—"?"소식이 없어요":w.big)+".",w.k==="wet"?(w.big===w.n?wet(w.n).snow&&!wet(w.n).rain?"길이 미끄러울 수 있어요.":"나갈 때 우산 챙기세요.":esc(w.n)+"."):w.k==="none"?"아침 브리핑이 오면 알려 드려요.":w.n?esc(w.n)+".":"아침 브리핑 기준이에요.",obj(w.o))],
     ["d",c.wt?hd("오늘 날씨")+card('<div class="kvs">'+kv("기온 · 하늘",esc(w.v)||"—")+kv("소식",esc(w.n)||"없음")+'</div>'+al.map(x=>'<div class="note warn">'+ico("cloud","ico-sm")+esc(x)+'</div>').join("")):""],
     ["o",out.length?hd("나갈 일정")+card(out.map(x=>evRow(x,"")).join(""),"flow"):""],
     ["f",'<p class="foot">'+(b&&b.createdAt?esc((str(b.date)===TODAY?"오늘 ":shortDate(b.date)+" ")+hhmm(b.createdAt))+" 브리핑에서 가져왔어요. ":"")+'시간별 예보는 아직 들어오지 않아요.</p>']];}},
@@ -993,6 +1017,9 @@ function renderPage(id){const p=PAGES[id],r=$(p.vid||"b-"+id);if(!p||!r)return;p
 function renderTab(t){if(t==="home")renderHome();else if(t==="plan")renderPlan();else if(t==="body")renderHealth();else if(t==="me")renderMe();}
 function curTab(){return tab;}
 function renderAll(){renderTab(tab);layers.forEach(l=>{if(l.type==="page")renderPage(l.id);});if(sheetFn)refreshSheet();}
+/* 화면이 막 열렸거나 기간·지표를 바꿨을 때만 막대가 자라난다 (기록 한 번에 그래프 전체가 다시 움직이지 않게) */
+function freshen(el){if(!el||RM())return;el.classList.remove("fresh");void el.offsetWidth;el.classList.add("fresh");clearTimeout(el.__ft);el.__ft=setTimeout(()=>el.classList.remove("fresh"),1100);}
+window.addEventListener("aip",()=>renderTab(tab));   /* 대화 기능이 늦게 준비돼도 '물어보기'가 바로 보이게 */
 function renderBadge(){const l=topLayer();if(!l||l.type!=="page")renderTab(tab);}
 
 /* ---------- 누르기 ---------- */
@@ -1022,7 +1049,7 @@ document.addEventListener("click",e=>{const q=s=>e.target.closest(s);let b;
   else if(a==="wk-"||a==="wk+"){planWeek=clamp(planWeek+(a==="wk+"?1:-1),-1,1);const w=parseYmd(planDay).getDay();planDay=addDays(TODAY,-parseYmd(TODAY).getDay()+planWeek*7+w);renderPlan();}
   else if(a==="today"){planDay=TODAY;planWeek=0;renderPlan();}
   else if(a==="sv-"||a==="sv+"){const D=sleepDates(),i=D.indexOf(sleepView)+(a==="sv+"?1:-1);if(D[i]){sleepView=D[i];renderPage("sleep");}}
-  else if(a==="range"){rangeS=+v;renderPage("sleep");}else if(a==="inbox"){inboxF=v;renderPage("inbox");}
+  else if(a==="range"){rangeS=+v;renderPage("sleep");freshen($("p-sleep"));}else if(a==="inbox"){inboxF=v;renderPage("inbox");}
   else if(a==="theme"){ls("ys_theme",v);applyTheme();renderPage("look");}else if(a==="font"){ls("ys_font",v);applyTheme();renderPage("look");movePill(true);}else if(a==="motion"){ls("ys_motion",v);applyTheme();renderPage("look");}
   else if(a==="lunchdef"){ls("ys_lunchdef",lunchDefOn()?"off":"on");renderPage("defaults");}
   else if(a==="lunchsave"){const x=$("lunchIn").value.trim();if(x){ls("ys_lunchplace",x);$("lunchIn").blur();toast("점심 장소를 바꿨어요");renderPage("defaults");}else toast("장소를 적어 주세요");}
@@ -1052,8 +1079,8 @@ function mtx(w,h){const s=240,[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=PJ.map(p=>[p[0]*
 function hands(){const L=document.querySelectorAll(".ckk");if(!L.length)return;const d=new Date(),s=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();L.forEach(c=>{const w=c.offsetWidth;if(!w)return;if(c.__w!==w){c.__w=w;c.lastElementChild.style.transform=mtx(w,w*.94);}[["h",s/120],["m",s/10],["s",s*6]].forEach(([k,a])=>c.querySelector("[data-"+k+"]").setAttribute("transform","rotate("+(a%360).toFixed(2)+")"));});}
 const cupLv=()=>Math.round(clamp(today.water/goal("water"),0,1)*8);
 const ringOf=(v,G)=>{const p=(v||0)/G*100;return"ring"+(p>=99.5?100:Math.max(5,Math.min(95,Math.round(p/5)*5)));};
-function wxOf(c){const t=c.wt;if(!t)return{k:"none",o:"cloud",g:"wx",big:"—",s:"아침 브리핑에서 와요",v:"",n:""};const v=noEmo(str(t.value)).trim(),n=noEmo(str(t.note)).trim(),w=v+" "+n,wet=/비|소나기|호우|눈|빗/.test(w)&&!/(비|눈)( 소식)?\s*(없|안)/.test(w),sun=!wet&&/맑|화창|햇/.test(w);
-  const short=n&&n.length<=8;return{k:wet?"wet":sun?"sun":"cloud",o:wet?"umb":sun?"sun":"cloud",g:sun?"sun":"wx",big:wet&&short?n:v||n,s:wet&&short?"지금 "+v:n||"아침 브리핑 기준",v,n};}
+function wxOf(c){const t=c.wt;if(!t)return{k:"none",o:"cloud",g:"wx",big:"—",s:"아침 브리핑에서 와요",v:"",n:""};const v=noEmo(str(t.value)).trim(),n=noEmo(str(t.note)).trim(),w=v+" "+n,W_=wet(w),isW=W_.rain||W_.snow,sun=!isW&&/맑|화창|햇/.test(w);
+  const short=n&&n.length<=8;return{k:isW?"wet":sun?"sun":"cloud",o:isW?"umb":sun?"sun":"cloud",g:sun?"sun":"wx",big:isW&&short?n:v||n,s:isW&&short?"지금 "+v:n||"아침 브리핑 기준",v,n};}
 /* 물이 차오르는 느낌: 바로 전 모습을 겹쳐 두고 서서히 지운다 */
 let lvWas=null;
 function settle(){hands();const lv=cupLv();if(lvWas!=null&&lvWas!==lv&&!RM())document.querySelectorAll(".cupk").forEach(c=>{const i=document.createElement("img");i.src=IMG("water"+lvWas);i.alt="";i.className="was";c.appendChild(i);if(i.animate)i.animate([{opacity:1},{opacity:0}],{duration:650,easing:"ease",fill:"forwards"}).finished.then(()=>i.remove(),()=>i.remove());else i.remove();});lvWas=lv;}
@@ -1132,14 +1159,14 @@ const Q0=["지난달 평균 수면","이번 주 가장 많이 걸은 날","최�
 Object.assign(PAGES,{
 trend:{title:"변화",render(){const pt=patOnce();return[["k",'<div class="mchips" data-hs role="group" aria-label="지표 고르기">'+Object.keys(MET).map(k=>'<button data-act="tk" data-v="'+k+'" class="'+(tK===k?"on":"")+'" aria-pressed="'+(tK===k)+'">'+MET[k].n+'</button>').join("")+'</div>'],["r",seg("tr",[["week","7일"],["month","30일"],["half","6개월"]],tR)],["c",trendCard()],
   ["cmp",hd("전과 비교하면")+card('<ul class="cmp"><li>'+cmpText(tK,7,"그 전 7일보다")+'</li><li>'+cmpText(tK,30,"그 전 30일보다")+'</li><li>'+cmpText(tK,90,"그 전 90일보다")+'</li></ul>')],["h",heat()],
-  ["q",hd("내 기록에 묻기")+card('<div class="ar"><input class="field" id="qaIn" maxlength="80" placeholder="지난달 평균 수면" aria-label="내 기록에 묻기" value="'+esc(qaT)+'"><button class="btn" data-act="qa">찾기</button></div>'+(qaA?'<p class="tx qa" role="status"><b>'+esc(qaA.t)+'</b>'+(qaA.note?'<small>'+esc(qaA.note)+'</small>':"")+'</p>':'<div class="ask in">'+Q0.map(x=>'<button class="chip" data-act="qaex" data-v="'+x+'">'+x+'</button>').join("")+'</div>')+'<p class="tx sm">인터넷 없이 이 폰 안의 기록만으로 답해요.</p>')],
+  ["q",hd("내 기록에 묻기")+card('<div class="ar"><input class="field" id="qaIn" enterkeyhint="search" maxlength="80" placeholder="지난달 평균 수면" aria-label="내 기록에 묻기" value="'+esc(qaT)+'"><button class="btn" data-act="qa">찾기</button></div>'+(qaA?'<p class="tx qa" role="status"><b>'+esc(qaA.t)+'</b>'+(qaA.note?'<small>'+esc(qaA.note)+'</small>':"")+'</p>':'<div class="ask in">'+Q0.map(x=>'<button class="chip" data-act="qaex" data-v="'+x+'">'+x+'</button>').join("")+'</div>')+'<p class="tx sm">인터넷 없이 이 폰 안의 기록만으로 답해요.</p>')],
   ["p",hd("함께 움직인 것")+card(pt.found.length?pt.found.slice(0,4).map(x=>'<div class="pat"><b>'+esc(x.text)+'</b><small>'+x.n+'일 비교 · 관련 '+(Math.abs(x.r)>=.5?"뚜렷함":"약간")+'</small></div>').join("")+'<p class="tx sm">같이 변했다는 뜻이고, 원인이라는 뜻은 아니에요.</p>':empty(pt.tested?"뚜렷한 관련은 없어요":"아직 비교할 기록이 부족해요",pt.tested?"9가지 조합 중 "+pt.tested+"가지를 비교했어요. 우연일 수 있는 건 말하지 않아요":"두 가지 기록이 함께 있는 날이 14일 넘게 필요해요"))],
   ["ai",'<button class="btn soft wide" data-act="asktrend">'+ico("spark","ico-sm")+'KORA AI에게 더 묻기</button>'],["f",'<p class="foot">건강 기록은 이 폰에 최대 13개월 보관돼요. 생활 관리를 돕는 참고용이고 진단이 아니에요.</p>']];}},
 weight:{title:"체중",render(){const b=bodyLog(),cf=bodyCfg(),st=weightState(),ds=Object.keys(b).sort().reverse(),last=ds[0]?b[ds[0]]:null,t=b[TODAY]||{};
   const L=span(TODAY,60).map(d=>[b[d]?b[d].kg:null,smooth(d)]),v=L.flat().filter(has),lo=Math.min(...v)-.5,hi=Math.max(...v)+.5,X=i=>(i/59*320).toFixed(1),Y=x=>(120-(x-lo)/(hi-lo||1)*110).toFixed(1);const pts=L.map((x,i)=>b[addDays(TODAY,i-59)]?X(i)+","+Y(x[1]):null).filter(Boolean);
-  return[["in",card('<div class="wi"><label><small>체중</small><span><input class="field" id="wKg" inputmode="decimal" maxlength="5" value="'+(t.kg||"")+'" placeholder="'+(last?last.kg:"00.0")+'" aria-label="체중 kg"><em>kg</em></span></label><label><small>체지방률 (선택)</small><span><input class="field" id="wFat" inputmode="decimal" maxlength="4" value="'+(t.fat||"")+'" placeholder="'+(last&&last.fat||"00.0")+'" aria-label="체지방률 퍼센트"><em>%</em></span></label></div><button class="btn wide" data-act="wsave">오늘 기록</button><p class="tx sm" id="wMsg" role="status">이 폰에만 저장돼요. 매일 재지 않아도 괜찮아요.</p>')],
+  return[["in",card('<div class="wi"><label><small>체중</small><span><input class="field" id="wKg" enterkeyhint="done" inputmode="decimal" maxlength="5" value="'+(t.kg||"")+'" placeholder="'+(last?last.kg:"00.0")+'" aria-label="체중 kg"><em>kg</em></span></label><label><small>체지방률 (선택)</small><span><input class="field" id="wFat" enterkeyhint="done" inputmode="decimal" maxlength="4" value="'+(t.fat||"")+'" placeholder="'+(last&&last.fat||"00.0")+'" aria-label="체지방률 퍼센트"><em>%</em></span></label></div><button class="btn wide" data-act="wsave">오늘 기록</button><p class="tx sm" id="wMsg" role="status">이 폰에만 저장돼요. 매일 재지 않아도 괜찮아요.</p>')],
   ["st",st.none?"":hd("흐름")+card('<div class="mh"><span><small class="cap">7일 평균</small><strong class="blk">'+(Math.round(st.now*10)/10)+'<em>kg</em></strong></span><span class="phase">'+st.phase+'</span></div>'+(v.length>1?'<svg class="wl" viewBox="0 -6 320 132" preserveAspectRatio="none" role="img" aria-label="최근 60일 체중, '+(Math.round(Math.min(...L.map(x=>x[0]).filter(has))*10)/10)+'에서 '+(Math.round(Math.max(...L.map(x=>x[0]).filter(has))*10)/10)+'kg">'+L.map((x,i)=>has(x[0])?'<path d="M'+X(i)+' '+Y(x[0])+'h.01" class="wd0"/>':"").join("")+(pts.length>1?'<polyline class="wln" points="'+pts.join(" ")+'"/>':"")+'</svg><div class="rgl"><span>60일 전</span><span>점은 그날, 선은 7일 평균</span><span>오늘</span></div>':"")+'<p class="tx sm">'+esc(st.why)+'</p>'+(st.fast?'<div class="note warn"><span><b>조금 빠르게 줄고 있어요.</b><br>일주일에 체중의 1%가 넘어요. 일부러 줄인 게 아니거나 어지럽고 기운이 없으면 진료를 받아 주세요.</span></div>':"")+(has(st.fat)?'<p class="tx sm">체지방률 7일 평균 '+(Math.round(st.fat*10)/10)+'%</p>':""))],
-  ["g",hd("목표")+card('<div class="wi"><label><small>목표 체중</small><span><input class="field" id="wGoal" inputmode="decimal" maxlength="5" value="'+(cf.goal||"")+'" aria-label="목표 체중 kg"><em>kg</em></span></label><label><small>키</small><span><input class="field" id="wCm" inputmode="decimal" maxlength="5" value="'+(cf.cm||"")+'" aria-label="키 cm"><em>cm</em></span></label></div><button class="btn soft wide" data-act="wgoal">목표 저장</button><p class="tx sm" id="gMsg" role="status">'+(cf.goal?st.path?"지금 흐름이 이어지면 약 "+st.path[0]+(st.path[1]&&st.path[1]!==st.path[0]?"~"+st.path[1]:"")+"주"+(st.path[1]?"":" 이상")+" 뒤예요. 예상일 뿐이라 범위로 보여 드려요.":"3주 동안 8번 넘게 기록하면 예상 범위를 보여 드려요. 지금 흐름이 목표 쪽이 아니면 예상은 만들지 않아요.":"목표는 없어도 돼요. 흐름만 봐도 충분해요.")+'</p>')],
+  ["g",hd("목표")+card('<div class="wi"><label><small>목표 체중</small><span><input class="field" id="wGoal" enterkeyhint="done" inputmode="decimal" maxlength="5" value="'+(cf.goal||"")+'" aria-label="목표 체중 kg"><em>kg</em></span></label><label><small>키</small><span><input class="field" id="wCm" enterkeyhint="done" inputmode="decimal" maxlength="5" value="'+(cf.cm||"")+'" aria-label="키 cm"><em>cm</em></span></label></div><button class="btn soft wide" data-act="wgoal">목표 저장</button><p class="tx sm" id="gMsg" role="status">'+(cf.goal?st.path?"지금 흐름이 이어지면 약 "+st.path[0]+(st.path[1]&&st.path[1]!==st.path[0]?"~"+st.path[1]:"")+"주"+(st.path[1]?"":" 이상")+" 뒤예요. 예상일 뿐이라 범위로 보여 드려요.":"3주 동안 8번 넘게 기록하면 예상 범위를 보여 드려요. 지금 흐름이 목표 쪽이 아니면 예상은 만들지 않아요.":"목표는 없어도 돼요. 흐름만 봐도 충분해요.")+'</p>')],
   ["l",ds.length?hd("기록")+card(ds.slice(0,10).map(d=>'<div class="row"><span class="rm"><b>'+b[d].kg+'kg'+(b[d].fat?' · '+b[d].fat+'%':"")+'</b><small>'+korDate(d)+'</small></span><button class="lk" data-act="wdel" data-v="'+d+'" aria-label="'+korDate(d)+' 체중 지우기">지우기</button></div>').join(""),"list"):""],["f",'<p class="foot">체중은 먹고 마신 양에 따라 하루에도 오르내려요. 하루 숫자보다 흐름을 봐 주세요.</p>']];}},
 meals:{title:"식사",render(){const m=mealsOf(TODAY),N=nutri(m),nx={breakfast:"아침",lunch:"점심",dinner:"저녁"},A=alc30(),out=metric(addDays(TODAY,-1),"활동에너지"),rest=metric(addDays(TODAY,-1),"휴식에너지");const sum=4*N.c+4*N.p+9*N.f||1;const W=span(TODAY,7).map(d=>[d,mealsOf(d)]);
   return[["b",'<button class="askb tap" data-act="say">'+ico("mic","c-accent")+'<span>말하듯 기록하기</span></button>'],["t",hd("오늘")+card(m.length?'<div class="mh"><span><small class="cap">기록한 것만 더하면</small><strong class="blk">약 '+fmtN(N.kcal)+'<em>kcal</em></strong></span></div><div class="stg">'+[[4*N.c,"--c-water"],[4*N.p,"--c-act"],[9*N.f,"--c-caf"]].map(([x,c])=>x?'<i style="flex:'+Math.max(1,x/sum*100)+';background:var('+c+')"></i>':"").join("")+'</div><div class="lgd three">'+[["탄수화물",N.c,"--c-water"],["단백질",N.p,"--c-act"],["지방",N.f,"--c-caf"]].map(([l,x,c])=>'<div><i style="background:var('+c+')"></i><small>'+l+'</small><b>'+Math.round(x)+'g</b></div>').join("")+'</div>'+(N.un?'<p class="tx sm">표에 없는 '+N.un+'가지는 계산에 넣지 않았어요.</p>':""):empty("오늘 적은 식사가 없어요","한 끼만 적어도 괜찮아요"))],
@@ -1163,7 +1190,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
   if(a==="say")openSay();else if(a==="sayex"){sayT=v;$("sayIn").value=v;sayP=parseLog(v);re();}else if(a==="sayslot"){sayP.slot=v;re();}
   else if(a==="fd+"||a==="fd-"){const x=sayP.foods[+v];if(a==="fd-"&&x.q<=.5)sayP.foods.splice(+v,1);else x.q=clamp(x.q+(a==="fd+"?.5:-.5),.5,10);re();}
   else if(a==="undrop"){sayP.unknown.splice(+v,1);re();}else if(a==="adddrop"){sayP.adds.splice(+v,1);re();}else if(a==="saysave")saySave();
-  else if(a==="tk"){tK=v;tSel=null;renderPage("trend");}else if(a==="tr"){tR=v;tSel=null;renderPage("trend");}else if(a==="tsel"){tSel=tSel===v?null:v;renderPage("trend");}else if(a==="tclr"){tSel=null;renderPage("trend");}
+  else if(a==="tk"){tK=v;tSel=null;renderPage("trend");freshen($("p-trend"));}else if(a==="tr"){tR=v;tSel=null;renderPage("trend");freshen($("p-trend"));}else if(a==="tsel"){tSel=tSel===v?null:v;renderPage("trend");}else if(a==="tclr"){tSel=null;renderPage("trend");}
   else if(a==="qa"||a==="qaex"){qaT=a==="qaex"?v:$("qaIn").value.trim();if(document.activeElement)document.activeElement.blur();qaA=qaT?askLocal(qaT)||{t:"수면·걸음·심박·물·체중처럼 기록이 있는 것만 답할 수 있어요"}:null;renderPage("trend");}
   else if(a==="asktrend")askAI("위 요약을 보고 생활 습관에서 살펴볼 점을 알려 줘. 진단은 하지 말고, 근거가 부족하면 부족하다고 말해 줘.",lines());
   else if(a==="sendpick"){sendL[+v].on=!sendL[+v].on;refreshSheet();}else if(a==="sendgo"){const t=sendL.filter(x=>x.on).map(x=>"- "+x.t).join("\n"),q=askAI.q;closeAll();window.AIP.open((t?t+"\n\n":"")+q);}
@@ -1183,7 +1210,7 @@ if(mq){const f=()=>applyTheme();mq.addEventListener?mq.addEventListener("change"
 /* ---------- 새 버전 · 날짜 · 들어오고 나갈 때 ---------- */
 async function checkUpdate(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
   if(v&&v!==APP_VER&&!dirty&&!saving&&!layers.length){try{if(sessionStorage.getItem("ys_upd")===v)return;sessionStorage.setItem("ys_upd",v);}catch(e){}location.replace(location.pathname+"?v="+encodeURIComponent(v)+"#"+tab);}}catch(e){}}
-function dayRoll(){const n=ymd(new Date());if(n!==TODAY){TODAY=n;planDay=null;planWeek=0;today=S.days[n]?normDay(n,S.days[n]):blankDay(n);renderAll();}}
+function dayRoll(){const n=ymd(new Date());if(n!==TODAY){if(dirty)stash(bodyOf(today),localEditAt);clearTimeout(saveTimer);dirty=false;localEditAt=0;retryN=0;savedMsg="";sleepView=null;SIXH=null;TODAY=n;planDay=null;planWeek=0;today=S.days[n]?normDay(n,S.days[n]):blankDay(n);renderAll();if(navigator.onLine)sendPend();}}
 function wake(){dayRoll();if(dirty)flush();load(false);checkUpdate();tickView();}
 function leave(){if(dirty&&!saving){clearTimeout(saveTimer);flush(true);}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")wake();else leave();});
@@ -1193,7 +1220,7 @@ window.addEventListener("resize",()=>movePill(true));
 window.koraReload=function(){if(syncing)return Promise.resolve();const sp=on=>{syncing=on;document.querySelectorAll(".sync-btn").forEach(b=>b.classList.toggle("spin",on));};sp(true);
   return load(true).then(()=>toast(!CFG.key?"먼저 연결해 주세요":statusState==="off"?statusMsg.split(" · ")[0]:S.healthErr&&!S.health?"건강 데이터를 못 불러왔어요":"새로 불러왔어요")).finally(()=>sp(false));};
 /* 1분마다 '몇 분 뒤'를 새로 고친다. 손가락이 닿아 있거나 다른 화면이면 미룬다 */
-function tickView(){if(document.visibilityState!=="visible"||document.documentElement.classList.contains("dragging"))return;if(!layers.length&&(tab==="home"||tab==="plan"))renderTab(tab);}
+function tickView(){if(document.visibilityState!=="visible"||document.documentElement.classList.contains("dragging"))return;if(!layers.length&&(tab==="home"||tab==="plan"))renderTab(tab);else{const l=topLayer();if(l&&l.id==="now"&&!l.an)renderPage("now");}}
 function minute(){setTimeout(()=>{dayRoll();tickView();minute();},60000-Date.now()%60000+50);}
 /* ---------- 시작 ---------- */
 $("tabs").innerHTML='<span class="pill" id="tabPill" aria-hidden="true"></span>'+TABS.map(([k,l,i])=>'<button role="tab" data-tab="'+k+'" aria-label="'+l+'">'+ico(i)+'<span>'+l+'</span></button>').join("");

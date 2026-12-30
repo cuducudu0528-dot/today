@@ -7,6 +7,7 @@
 const A=window.__app||{};
 const $=id=>document.getElementById(id);
 const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null;}};
+const J=(k,d)=>{let v=null;try{v=JSON.parse(LS(k)||"null");}catch(e){}return v&&typeof v==="object"&&Array.isArray(v)===Array.isArray(d)?v:d;};
 const ico=(n,c)=>A.ico?A.ico(n,c):"";
 const fmt=n=>n==null||!isFinite(n)?"—":Math.round(n).toLocaleString("ko-KR");
 const won=n=>n==null?"확인 필요":fmt(n)+"원";
@@ -107,10 +108,10 @@ function view(){let v=$("aiView");if(v)return v;
   // 2026-11-26: 위쪽(머리)이나 맨 위까지 올린 대화에서 아래로 쓸어내리면 닫힌다. 덜 쓸면 제자리로.
   (function(){let y0=null,x0=0,dy=0,lock=false;const lg=$("aiLog"),hd=v.querySelector(".ai-hd");
     const start=e=>{if(e.touches.length!==1||document.activeElement===ta){y0=null;return;}const onHd=hd.contains(e.target);if(!onHd&&lg.scrollTop>2){y0=null;return;}y0=e.touches[0].clientY;x0=e.touches[0].clientX;dy=0;lock=false;};
-    const move=e=>{if(y0===null)return;dy=e.touches[0].clientY-y0;const dx=Math.abs(e.touches[0].clientX-x0);if(!lock){if(dx>Math.abs(dy)||dy<0){y0=null;return;}if(dy>8)lock=true;else return;}
+    const move=e=>{if(y0===null)return;if(e.touches.length!==1){end(false);return;}dy=e.touches[0].clientY-y0;const dx=Math.abs(e.touches[0].clientX-x0);if(!lock){if(dx>Math.abs(dy)||dy<0){y0=null;return;}if(dy>8)lock=true;else return;}
       if(e.cancelable)e.preventDefault();v.style.transition="none";v.style.transform="translateY("+Math.max(0,dy)+"px)";};
-    const end=()=>{if(y0===null)return;v.style.transition="";if(lock&&dy>120){v.style.transform="";closeChat();}else v.style.transform="";y0=null;lock=false;};
-    v.addEventListener("touchstart",start,{passive:true});v.addEventListener("touchmove",move,{passive:false});v.addEventListener("touchend",end,{passive:true});v.addEventListener("touchcancel",end,{passive:true});})();ta.addEventListener("blur",()=>setTimeout(fix,80));
+    const end=ok=>{if(y0===null)return;v.style.transition="";if(ok&&lock&&dy>120){v.style.transform="";closeChat();}else v.style.transform="";y0=null;lock=false;};
+    v.addEventListener("touchstart",start,{passive:true});v.addEventListener("touchmove",move,{passive:false});v.addEventListener("touchend",()=>end(true),{passive:true});v.addEventListener("touchcancel",()=>end(false),{passive:true});})();ta.addEventListener("blur",()=>setTimeout(fix,80));
   // 글이 길어져도 커서가 있는 줄이 보이게
   ta.addEventListener("input",()=>{if(ta.selectionEnd===ta.value.length)ta.scrollTop=ta.scrollHeight;});
   return v;}
@@ -128,7 +129,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ST.open&&A.top()&&A
 /* ---------- 첫 진입: 성격·인터뷰·기록 ---------- */
 let booted=false;
 async function boot(){if(booted)return;booted=true;
-  const cached=JSON.parse(LS("ai_msgs")||"[]");if(cached.length&&!ST.msgs.length){ST.msgs=cached;renderLog();}
+  const cached=J("ai_msgs",[]).filter(m=>m&&typeof m==="object"&&m.t);if(cached.length&&!ST.msgs.length){ST.msgs=cached;renderLog();}
   const turnNo=ST.turnNo||0,hadPending=resumeAfterRelaunch();   // ai16: 기다리던 답부터 바로 찾는다
   let [p,h]=await Promise.all([call({action:"persona_get"},15000),call({action:"history",sessionId:ST.sid,limit:30},15000)]);
   if(!p.ok&&/NETWORK|TIMEOUT/.test(p.error||""))p=await call({action:"persona_get"},20000);   // 2026-11-26: 열 때 잠깐 끊긴 걸 오류로 띄우지 않음
@@ -530,7 +531,7 @@ function injectMe(){const v=$("v-me2");if(!v)return;const st=v.querySelector(".s
 // 설정 화면: 사고 프로필, 정밀 모드 기본값, 건강 요약 공유, 알림, 내보내기/초기화
 function fillSettings(box,s){box.querySelectorAll(":scope>:not(.card-hd)").forEach(x=>x.remove());
   if(!s.ok){box.appendChild(el("div",{class:"cap",text:errText(s.error)}));return;}
-  const v=s.settings||{};ST.settings=v;   /* 2026-12-05: 서버가 settings 없이 ok만 줄 때 화면이 멈추던 문제 */
+  const v=s.settings||{};ST.settings=v;s.keys=s.keys||{};   /* 2026-12-05: 서버가 settings 없이 ok만 줄 때 화면이 멈추던 문제 */
   const save=async(k,val)=>{const r=await call({action:"settings",set:{[k]:val}});if(r.ok){ST.settings=r.settings;A.toast&&A.toast("저장했어요");}else A.toast&&A.toast("저장하지 못했어요");return r;};
   const tg=(label,key,note)=>{const on=v[key]==="true";const b=el("button",{class:"toggle"+(on?" on":""),"aria-pressed":on?"true":"false","aria-label":label,onclick:async()=>{const n=!(b.classList.contains("on"));b.classList.toggle("on",n);b.setAttribute("aria-pressed",n?"true":"false");await save(key,n?"true":"false");if(key==="claude_finish_default"){ST.precise=n;LS("ai_precise",n?"1":"0");}}});
     return el("div",null,el("div",{class:"trow"},el("span",{text:label}),b),note?el("div",{class:"cap",style:"margin:-4px 0 8px",text:note}):null);};
@@ -553,7 +554,7 @@ function fillSettings(box,s){box.querySelectorAll(":scope>:not(.card-hd)").forEa
   const wi=el("select",{class:"field sm","aria-label":"자율 점검 주기"});[1,2,3,4,6].forEach(h=>wi.appendChild(el("option",{value:String(h),selected:String(h)===v.wake_interval_h?"selected":null},h+"시간마다")));
   wi.onchange=()=>save("wake_interval_h",wi.value);
   box.appendChild(el("div",{class:"trow"},el("span",{text:"스스로 점검"}),wi));
-  const off=JSON.parse(v.notify_off_types||"[]");
+  let off=[];try{off=JSON.parse(v.notify_off_types||"[]");}catch(e){}if(!Array.isArray(off))off=[];
   if(off.length){box.appendChild(el("div",{class:"cap",text:"꺼 둔 알림 유형"}));box.appendChild(el("div",{class:"pk"},off.map(t=>el("button",{class:"on",onclick:async e=>{await save("notify_off_types",JSON.stringify(off.filter(x=>x!==t)));e.target.remove();}},t+" ✕"))));}
   box.appendChild(el("div",{class:"cap",style:"margin-top:6px",text:"방해금지 시간엔 푸시 없이 앱 인박스에만 쌓여요. 푸시 수신: "+(s.keys.push?"설정됨":"아직 없음(ntfy 토픽 필요)")}));
   box.appendChild(el("button",{class:"btn-sub",style:"margin-top:10px",onclick:async()=>{const r=await call({action:"wake_test"},60000);A.toast&&A.toast(r.ok?"테스트 알림을 만들었어요":"실패: "+(r.error||""));start();}},"자율 기상 테스트"));
@@ -584,7 +585,7 @@ async function start(){if(!enabled()){stop();return;}
   if(loadPending()&&!ST.open)openChat();   // 답을 기다리다 앱이 꺼졌으면 그 대화로 바로 돌아간다
   try{const r=await fetch(CFG.url+"?t="+Date.now(),{cache:"no-store"});ST.server=await r.json();}catch(e){ST.server=null;}
   const [i,p,ks]=await Promise.all([call({action:"inbox"},15000),call({action:"persona_get"},15000),call({action:"settings"},15000)]);
-  if(ks.ok){ST.keys=ks.keys;ST.settings=ks.settings;const pc=$("aiPrecise");if(pc)pc.hidden=!ks.keys.claude;}
+  if(ks.ok){ST.keys=ks.keys||{};ST.settings=ks.settings;const pc=$("aiPrecise");if(pc)pc.hidden=!ST.keys.claude;}
   if(i.ok)ST.inbox=i.items||[];if(p.ok){ST.persona=p.active;ST.interview=p.interview;}
   orbFromInbox();afterRender(curTab());
   clearInterval(inboxTimer);inboxTimer=setInterval(async()=>{if(document.visibilityState!=="visible"||ST.busy)return;const r=await call({action:"inbox"},15000);if(r.ok){ST.inbox=r.items||[];orbFromInbox();if(curTab()==="brief")injectBrief();}},5*60000);}
@@ -592,6 +593,6 @@ function stop(){clearInterval(inboxTimer);const o=$("aiOrb");if(o)o.remove();con
   ["aiBriefTop"].forEach(id=>{const x=$(id);if(x)x.remove();});document.querySelectorAll(".ai-ask").forEach(x=>x.remove());booted=false;}
 const curTab=()=>A.view();
 function afterRender(t){try{if(t==="me")injectMe();if(!enabled())return;if(t==="home")injectHome();if(t==="brief")injectBrief();if(t==="health")injectHealth();}catch(e){/* AI 쪽 오류는 앱을 막지 않음 (S008) */}}
-window.AIP={afterRender,open:openChat,sendUserTurn,_st:ST};
+window.AIP={afterRender,open:openChat,sendUserTurn,_st:ST};window.dispatchEvent(new Event("aip"));
 if(enabled())start();else afterRender(curTab());
 })();

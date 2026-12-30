@@ -159,7 +159,7 @@ b,strong{font-weight:700}
 .tr{display:flex;align-items:center;justify-content:space-between;gap:14px}.tr b{display:block;font-size:0.9688rem;font-weight:650}.tr small{color:var(--sub);font-size:0.8125rem}
 .tg,.toggle{position:relative;width:54px;height:32px;border-radius:16px;background:var(--track);flex:none;transition:background-color .2s}.tg::before,.toggle::before{content:"";position:absolute;inset:-7px}.tg i,.toggle::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .26s var(--spring)}.tg[aria-checked=true],.toggle.on{background:var(--accent)}.tg[aria-checked=true] i,.toggle.on::after{transform:translate3d(22px,0,0)}
 /* ---------- 물어보기 ---------- */
-.ask{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px}.askb{width:100%;min-height:54px;display:flex;align-items:center;gap:12px;padding:0 18px;border-radius:18px;background:var(--card);box-shadow:var(--sh);font-size:0.9688rem;color:var(--sub);transition:transform .2s var(--ease)}.askb.press{transform:scale(.985)}.askb .kmark{width:26px;height:26px;color:var(--ink)}
+.ask{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px}.askb{width:100%;min-height:54px;display:flex;align-items:center;gap:12px;padding:0 18px;border-radius:18px;background:var(--card);box-shadow:var(--sh);font-size:0.9688rem;color:var(--sub);transition:transform .2s var(--ease)}.askb.press{transform:scale(.985)}.askb .kmark{width:26px;height:26px;color:inherit}
 .chip{min-height:44px;padding:0 15px;border-radius:15px;background:var(--accent-bg);color:var(--accent-ink);font-size:0.8438rem;font-weight:600}.chip.press{opacity:.7}
 /* ---------- 아래 메뉴 ---------- */
 .dock{position:absolute;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:center;gap:10px;padding:10px calc(16px + var(--sr)) max(14px,calc(var(--sb) - 6px)) calc(16px + var(--sl));pointer-events:none}
@@ -182,8 +182,8 @@ b,strong{font-weight:700}
 /* ---------- 움직임 ---------- */
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{opacity:.45}}@keyframes breath{50%{opacity:.45;transform:scale(.92)}}@keyframes bubIn{from{opacity:0;transform:translate3d(0,8px,0)}}@keyframes aiDot{0%,60%,100%{opacity:.3}30%{opacity:1;transform:translate3d(0,-3px,0)}}@keyframes arc{from{stroke-dashoffset:var(--full)}}
 .page .arc,#v-health .arc{animation:arc .8s var(--ease)}
-.calm-motion *,.calm-motion *::before,.calm-motion *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}}
+.calm-motion *,.calm-motion *::before,.calm-motion *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition:none!important}}
 @media (prefers-contrast:more){:root{--sub:var(--ink);--faint:var(--ink);--line:var(--sub)}}
 @media (max-width:350px){.mchips{margin:0 -12px;padding-left:12px;padding-right:12px}.week{padding:8px 0}.week .ib.sm{width:22px}.body{padding-left:12px;padding-right:12px}.nb{font-size:2.25rem}.pt{grid-template-columns:92px 1fr 40px}.dock{gap:8px;padding-left:12px;padding-right:12px}.rt{gap:14px}}
 .phase{padding:6px 12px;border-radius:12px;background:var(--accent-bg);color:var(--accent-ink);font-size:0.8438rem;font-weight:700}
@@ -553,3 +553,19 @@ html.ai-open,html.ai-open body{overflow:hidden}
 @media (max-width:360px){.body{padding-left:12px;padding-right:12px}.stt{height:9.4rem}.now.stt{height:12.9rem}.now .stx{left:16px}.now .nb{font-size:2.625rem}.now .nb.md{font-size:2.3125rem;line-height:1.1;margin-top:6px}.now .nb.sm{font-size:1.5rem}.now>.ob{width:214px;right:-56px;top:12px}.stx{left:14px}.stv{font-size:1.5rem}.stv small{font-size:0.875rem}.g-sleep>.ob{width:138px}.g-act>.ob{width:118px}.g-water>.ob{width:86px;right:34px}.o-umb>.ob{width:108px}.o-cloud>.ob,.o-sun>.ob,.g-heart>.ob{width:112px}.wide .stv{font-size:1.875rem}.stt.wide{height:170px}.wide>.ob{width:190px}.scn h1{font-size:2.5rem}.scn h1.sm{font-size:1.9375rem}.scn p{font-size:1.0625rem}.huge{font-size:3.75rem}.kv3 b{font-size:1.1875rem}.mchips{margin:0 -12px;padding-left:12px;padding-right:12px}.wd b{width:34px;height:34px;line-height:34px;font-size:1rem}.q3{gap:6px}.q3 .q,.q3 .q:first-child{padding:12px 10px}}
 .page,.shade{z-index:10}
 .card>.kvs+.note{margin-top:22px}
+
+/* ---------- 2026-12-30 다듬기 ---------- */
+.askb .kmark .kmark-sage{stroke:currentColor}.card .chip{background:var(--card2)}
+/* 주간 띠: 화살표를 날짜 줄 위로 올려 날짜 단추를 손가락 크기로 */
+.card.week{flex-wrap:wrap;justify-content:space-between;margin:-6px -6px 0;width:calc(100% + 12px)}.week .wkl{flex:1;order:1;text-align:center;font-size:0.9375rem;font-weight:600;color:var(--sub);font-feature-settings:'tnum'}.week .ib.sm{width:44px;height:44px;order:0;border-radius:50%}.week .ib.sm::after{display:none}.week .ib.sm.press{background:var(--card)}.week .ib.sm[data-act="wk+"]{order:2}.week .wk{order:3;flex:0 0 100%}
+@media (max-width:350px){.card.week{margin:-6px -12px 0;width:calc(100% + 24px)}}
+.pt b{white-space:nowrap}.pt,.card:not(.ready) .pt{grid-template-columns:minmax(0,6.6rem) minmax(0,1fr) 3.3rem}@media (max-width:360px){.pt,.card:not(.ready) .pt{grid-template-columns:minmax(0,5.5rem) minmax(0,1fr) 3.3rem}}
+/* 목표 글자는 막대 옆 여백에 */
+.bars:has(.goal){padding-right:38px}.bars .goal{right:38px}.bars .goal em{position:absolute;left:100%;right:auto;top:-10px;margin:0;padding:0 0 0 5px;background:none;line-height:19px;white-space:nowrap}
+/* 막대가 바닥에서 자라난다 */
+@keyframes grow{from{transform:scaleY(0)}}@keyframes growx{from{transform:scaleX(0)}}
+.fresh .ba u{transform-origin:50% 100%;animation:grow .55s var(--ease) both}.fresh .pt u,.fresh .stg{transform-origin:0 50%;animation:growx .6s var(--ease) .12s both}
+.fresh .bc:nth-of-type(2n) .ba u{animation-delay:.03s}.fresh .bc:nth-of-type(3n) .ba u{animation-delay:.06s}.fresh .bc:nth-of-type(5n) .ba u{animation-delay:.09s}.fresh .bc:nth-of-type(7n) .ba u{animation-delay:.12s}
+.calm-motion .fresh *{animation:none!important}@media (prefers-reduced-motion:reduce){.fresh *{animation:none!important}}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){[data-theme=dark] .tabs,[data-theme=dark] .kora{background:color-mix(in srgb,var(--dockbg) 88%,transparent)}}
+.tile b{font-size:min(1.75rem,7vw)}@media (min-width:480px){.tile b{font-size:1.75rem}}
