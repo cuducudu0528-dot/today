@@ -7,9 +7,9 @@ const IC="kora-img-1",IM=["clock","moon","umb","sun","cloud","heart"].concat([0,
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));caches.open(IC).then(c=>IM.forEach(u=>c.match(u).then(m=>m||c.add(u).catch(()=>{}))));});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("kora-")&&x!==V&&x!=="kora-font"&&x!==IC).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET")return;
-  if(u.hostname==="cdn.jsdelivr.net"){e.respondWith(caches.open("kora-font").then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}))));return;}
+  if(u.hostname==="cdn.jsdelivr.net"){e.respondWith(caches.open("kora-font").then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}).catch(()=>Response.error()))));return;}
   if(u.origin!==location.origin||u.pathname.endsWith("version.txt"))return;
-  if(u.pathname.includes("/img/")){e.respondWith(caches.open(IC).then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}))));return;}
+  if(u.pathname.includes("/img/")){e.respondWith(caches.open(IC).then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}).catch(()=>Response.error()))));return;}
   if(r.mode==="navigate"){e.respondWith(new Promise((ok,no)=>{let done=false;const use=()=>caches.open(V).then(c=>c.match("index.html"));const t=setTimeout(()=>use().then(m=>{if(m&&!done){done=true;ok(m);}}),2500);
     fetch(u.href,{cache:"no-cache",credentials:"same-origin"}).then(x=>{if(!x.ok)throw 0;clearTimeout(t);if(!done){done=true;ok(x.redirected?Response.redirect(x.url):x);}}).catch(()=>{clearTimeout(t);if(!done)use().then(m=>{done=true;m?ok(m):no(new TypeError("offline"));});});}));return;}
-  if(u.searchParams.has("v"))e.respondWith(caches.open(V).then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}))));});
+  if(u.searchParams.has("v"))e.respondWith(caches.open(V).then(c=>c.match(r).then(m=>m||fetch(r).then(x=>{if(x.ok)c.put(r,x.clone());return x;}).catch(()=>Response.error()))));});
