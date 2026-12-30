@@ -543,7 +543,7 @@ const RM=()=>matchMedia("(prefers-reduced-motion: reduce)").matches||ls("ys_moti
 const EASE="cubic-bezier(.32,.72,0,1)";
 const T_PAGE=400,T_SHEET=380;
 const layers=[];                       // [{type,id,el,shade,close}]
-let tab="home",flying=false,flyT=null,tries=0,wantSync=false;
+let tab="home",flying=false,flyT=null,tries=0,wantSync=false,due=[];   // due: 우리가 부른 뒤로 가기 중 아직 도착하지 않은 것
 const topLayer=()=>layers[layers.length-1]||null;
 const underEl=()=>{for(let i=layers.length-2;i>=0;i--)if(layers[i].type==="page")return layers[i].el;return $("root");};
 /* 부드러운 이동: 손을 놓은 자리·속도에서 이어서 끝까지 */
@@ -557,16 +557,19 @@ function fade(el,to,ms){if(!el)return;el.style.transition=RM()||!ms?"none":"opac
    사파리는 뒤로 가기를 연달아 부르면 일부를 무시하므로, 한 번 이동이 끝난 뒤에만 다음 이동을 한다 */
 const depth=()=>history.state&&typeof history.state.d==="number"?history.state.d:0;
 function sync(){if(flying)return;const want=layers.length;let cur=depth();
-  if(cur>want){if(tries>4){tries=0;try{history.replaceState({d:want},"",hashNow());}catch(e){}return;}tries++;flying=true;clearTimeout(flyT);flyT=setTimeout(land,700);history.go(want-cur);return;}
+  if(cur>want){if(tries>4){tries=0;try{history.replaceState({d:want},"",hashNow());}catch(e){}return;}tries++;flying=true;clearTimeout(flyT);flyT=setTimeout(land,1500);due.push({t:performance.now(),again:tries>1});history.go(want-cur);return;}
   tries=0;try{while(cur<want){history.pushState({d:cur+1},"","#"+(cur<0?tab:layers[cur].id));cur++;}if(location.hash!==hashNow())history.replaceState({d:cur},"",hashNow());}catch(e){/* 사파리 30초 100번 제한: 화면은 그대로 두고 다음 기회에 맞춘다 */}}
 function land(){clearTimeout(flyT);flying=false;sync();}
 function later(){if(wantSync)return;wantSync=true;queueMicrotask(()=>{wantSync=false;sync();});}
 window.addEventListener("popstate",e=>{
+  while(due.length&&performance.now()-due[0].t>4000)due.shift();
+  const own=due.shift();                       // 늦게 도착한 우리 것이면 사람이 누른 '뒤로'로 치지 않는다
   if(e.state&&e.state.d===-1){                 // 받침 칸까지 내려옴
-    if(layers.length){popLayer(!e.hasUAVisualTransition);land();}   // 화면이 열려 있으면 앱을 나가지 않고 맨 위만 닫는다
+    if(own&&own.again)land();
+    else if(layers.length){popLayer(!e.hasUAVisualTransition);land();}   // 화면이 열려 있으면 앱을 나가지 않고 맨 위만 닫는다
     else if(flying)land();else history.back();  // 첫 화면에서 뒤로: 원래대로 앱을 나간다
     return;}
-  if(flying){land();return;}
+  if(flying||own&&e.state){land();return;}
   if(!e.state||typeof e.state.d!=="number"){openHash(location.hash);return;}   // 밖에서 주소만 바뀐 경우
   const d=e.state.d;
   if(d<layers.length){while(layers.length>d+1)popLayer(false);popLayer(!e.hasUAVisualTransition);}
