@@ -1,7 +1,7 @@
-/* KORA 2026-12-31-2 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
+/* KORA 2026-12-31-3 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
 (function(){
 "use strict";
-const APP_VER="2026-12-31-2";
+const APP_VER="2026-12-31-3";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -10,7 +10,6 @@ const MOOD=["평온","좋음","피곤","스트레스","우울","예민"];
 const BRIEF_KINDS=["아침","저녁","주간","월간","마감"];
 const KIND_ICO={"아침":"sun","저녁":"moon","주간":"cal","월간":"cal","마감":"clock","알림":"bell","질문":"list","일본어":"doc","출발":"foot","기타":"bell"};
 const noEmo=t=>String(t).replace(/^[\s\u2600-\u27BF\u{1F000}-\u{1FAFF}\uFE0F]+/u,"");
-const KIND_ICON={"아침":"☀️","저녁":"🌙","주간":"🗓️","월간":"📆","마감":"⏰","알림":"🔔","질문":"📝","일본어":"🇯🇵","출발":"🚶","기타":"💬"};
 const SYNC_LATE_H=14;   // 이 시간 넘게 새 건강 데이터가 없으면 '동기화 지연'
 
 /* ---------- 아이콘 (한 가지 라인 세트, 24 그리드, 선 1.8) ---------- */
@@ -82,10 +81,6 @@ const lin=(x,x0,x1)=>clamp((x-x0)/(x1-x0),0,1);   // x0→0, x1→1
 function hm(min){if(min==null)return"—";min=Math.round(min);const h=Math.floor(min/60),m=min%60;return h?(h+"시간 "+(m?m+"분":"")).trim():m+"분";}
 function hmHTML(min){if(min==null)return"—";min=Math.round(min);const h=Math.floor(min/60),m=min%60;return(h?h+"<small>시간</small> ":"")+(m||!h?m+"<small>분</small>":"");}
 const fmtN=n=>n==null?"—":Math.round(n).toLocaleString("ko-KR");
-function deltaHTML(d,unit,goodUp,digits){if(d==null||!isFinite(d))return"";const r=digits?Math.round(d*10)/10:Math.round(d);
-  if(r===0)return '<span class="delta flat">– 0'+(unit||"")+'</span>';
-  const good=goodUp===undefined?null:(r>0)===goodUp;const cls=good===null?"flat":good?"up":"down";
-  return '<span class="delta '+cls+'">'+(r>0?"▲ +":"▼ ")+Math.abs(r).toLocaleString("ko-KR")+(unit||"")+'</span>';}
 function minOfDay(t){if(!t)return null;const m=String(t).match(/(\d{1,2}):(\d{2})/);if(!m)return null;return(+m[1])*60+(+m[2]);}
 function bedMin(t){const v=minOfDay(t);if(v==null)return null;return v<12*60?v+1440:v;} // 밤 12시 넘어 잠들어도 이어지게
 
@@ -139,7 +134,7 @@ const SCORE={
     if(rhr!=null&&rb.length>=7)parts.push({k:"안정심박",w:25,v:1-lin(rhr-median(rb),-1,8),raw:rhr,base:median(rb)});
     const last3=[0,1,2].map(i=>sleepOn(addDays(date,-i))).filter(Boolean).map(x=>x.asleep);
     if(last3.length>=2)parts.push({k:"최근 3일 수면",w:15,v:lin(avg(last3),300,420),raw:avg(last3)});
-    if(parts.length<2)return{missing:"분석 데이터 부족 (HRV·안정심박 기록이 더 필요해요)"};
+    if(parts.length<2)return{missing:"분석 데이터 부족 (심박 변이도·안정 심박 기록이 더 필요해요)"};
     const W=parts.reduce((a,p)=>a+p.w,0);
     return{score:Math.round(parts.reduce((a,p)=>a+p.w*clamp(p.v,0,1),0)/W*100),parts,sleep:ss,night:n};
   },
@@ -175,13 +170,6 @@ function heroBrief(){const t=S.briefs.filter(b=>str(b.date)===TODAY&&BRIEF_KINDS
   return(h>=18&&t.find(b=>b.kind==="저녁"))||t.find(b=>b.kind==="아침")||t[0]||null;}
 function briefAI(field){const b=morningBrief();if(!b)return"";const a=b.ai||{};return str(a[field]);}
 function weatherTile(){const b=morningBrief()||heroBrief();if(!b)return null;return arr(b.tiles).find(t=>/날씨/.test(str(t.label)))||null;}
-function sleepSummary(n){
-  const prev=sleepsBefore(n.date).slice(0,7);const pa=avg(prev.map(x=>x.asleep));const out=[];
-  if(pa!=null&&prev.length>=3){const d=n.asleep-pa;out.push(Math.abs(d)<15?"평소와 비슷하게 잤어요.":"평소보다 "+hm(Math.abs(d))+" "+(d>0?"더 잤어요.":"덜 잤어요."));}
-  if(n.inBed){const e=n.asleep/n.inBed;out.push(e>=0.9?"잠든 뒤 거의 깨지 않았어요.":e<0.85?"누워서 깨어 있던 시간이 "+hm(n.inBed-n.asleep)+"로 길었어요.":"");}
-  if(n.awakeCount>=10)out.push("밤사이 "+n.awakeCount+"번 깼어요.");
-  return out.filter(Boolean).join(" ")||"수면 기록이 쌓이면 더 자세히 알려 드릴게요.";
-}
 /* ---------- 상태 라벨 5단계: 글자 + 아이콘 + 색 (색만으로 구분하지 않음) ---------- */
 const LV5=[[85,"매우 좋음","lv1","spark"],[70,"좋음","lv2","check"],[55,"보통","lv3","list"],[40,"주의","lv4","bell"],[0,"쉬어가기","lv5","bed"]];
 function lv5(s){return LV5.find(x=>s>=x[0]);}
@@ -200,8 +188,8 @@ function bodyLine(){
   if(pa!=null&&prev.length>=3){const d=n.asleep-pa;facts.push(Math.abs(d)<20?"잠은 평소만큼("+hm(n.asleep)+") 잤고":"잠은 평소보다 "+hm(Math.abs(d))+" "+(d<0?"짧았고":"길었고"));if(d<-40)bad++;}
   else facts.push("지난밤 "+hm(n.asleep)+" 잤고");
   const ref=addDays(TODAY,-1);const h=vsBase("HRV",ref),r=vsBase("안정심박",ref);
-  const rec=[];if(h&&/낮음/.test(h.st)){rec.push("HRV가 평소보다 낮아요");bad++;}if(r&&/높음/.test(r.st)){rec.push("안정 심박이 평소보다 "+Math.round(r.y-r.b.med)+"bpm 높아요");bad++;}
-  facts.push(rec.length?rec.join(", "):(h||r)?"회복 지표(HRV·안정 심박)는 평소 범위예요":"회복 지표는 아직 기준을 쌓는 중이에요");
+  const rec=[];if(h&&/낮음/.test(h.st)){rec.push("심박 변이도가 평소보다 낮아요");bad++;}if(r&&/높음/.test(r.st)){rec.push("안정 심박이 평소보다 "+Math.round(r.y-r.b.med)+"bpm 높아요");bad++;}
+  facts.push(rec.length?rec.join(", "):(h||r)?"회복 지표(심박 변이도·안정 심박)는 평소 범위예요":"회복 지표는 아직 기준을 쌓는 중이에요");
   const y=dayData(ref);if(y&&y.alcohol.lv>=2)facts.push("어제 마신 술 영향이 남아 있을 수 있어요");
   const s=c.score;let tip;
   if(s>=70&&!bad)tip="회복이 잘 됐어요. 평소 강도로 운동해도 괜찮은 날이에요.";
@@ -283,7 +271,7 @@ const PICKERS={cond:["컨디션 · 기분",condPicker],alc:["술",alcPicker],sup
 /* ---------- 지표 설명 (탭하면 시트로) — 일반적으로 알려진 내용만, 진단 아님 ---------- */
 const INFO={
   sleep:["수면","Apple Watch가 잰 실제로 잠든 시간이에요. 침대에 누워 있던 시간과는 달라요.",
-    ["깊은 수면: 몸이 회복되는 단계예요. 밤 앞부분에 많아요.","REM 수면: 꿈을 많이 꾸는 단계로 기억·감정 정리와 관련 있어요. 새벽 쪽에 많아요.","얕은(코어) 수면: 밤의 대부분을 차지하는 단계예요.","짧게 깨는 건 누구에게나 흔해요."],
+    ["깊은 수면: 몸이 회복되는 단계예요. 밤 앞부분에 많아요.","렘 수면: 꿈을 많이 꾸는 단계로 기억·감정 정리와 관련 있어요. 새벽 쪽에 많아요.","얕은(코어) 수면: 밤의 대부분을 차지하는 단계예요.","짧게 깨는 건 누구에게나 흔해요."],
     "성인은 하루 7시간 이상 자는 걸 권장해요. KORA 수면 점수는 길이·효율·회복 수면·연속성·규칙성으로 계산해요."],
   rhr:["안정 시 심박수","가만히 쉬고 있을 때 1분 동안 심장이 뛰는 횟수예요.",
     ["일반 성인은 보통 60~100bpm이에요. 운동을 꾸준히 하면 더 낮게 나오기도 해요.","수면 부족·음주·스트레스·감기 기운이 있으면 평소보다 올라가요."],
@@ -294,9 +282,7 @@ const INFO={
   spo2:["혈중 산소","피 속 적혈구가 산소를 얼마나 싣고 있는지 비율이에요.",["대부분 95~100% 사이예요.","손목 위치·움직임에 따라 측정값이 흔들릴 수 있어요."],"Apple Watch 측정은 의료 진단용이 아니에요."],
   resp:["수면 중 호흡수","잘 때 1분에 숨 쉬는 횟수예요.",["성인 안정 시 보통 12~20회예요.","평소보다 갑자기 늘면 몸 상태 변화의 신호일 수 있어요."],"내 평소와 비교해서 보는 게 좋아요."],
   vo2:["심폐 체력 (VO₂max)","운동할 때 몸이 쓸 수 있는 최대 산소량으로, 심폐 체력을 보여 주는 지표예요.",["단위는 mL/kg/min이에요.","유산소 운동을 꾸준히 하면 서서히 올라가요."],"Apple Watch는 야외 걷기·달리기 기록으로 추정해요."],
-  ready:["준비도 (컨디션 점수)","오늘 몸이 얼마나 회복됐는지 KORA가 계산한 점수예요.",["수면 점수 35% + HRV 25% + 안정 심박 25% + 최근 3일 수면 15%","HRV·안정 심박은 내 최근 30일 평소와 비교해요.","없는 항목은 빼고 나머지 비율로 다시 나눠요."],"85 이상 매우 좋음 · 70 이상 좋음 · 55 이상 보통 · 40 이상 주의 · 그 아래 쉬어가기"]};
-function waterPace(){return Math.round(8*lin(new Date().getHours()+new Date().getMinutes()/60,7,21));}
-function waterVal(){const w=today.water,p=waterPace();if(w>=8)return w+"잔 · 목표 달성";if(p-w>=2)return w+"/8 · 권장 "+p;return w+" / 8잔";}
+  ready:["준비도 (컨디션 점수)","오늘 몸이 얼마나 회복됐는지 KORA가 계산한 점수예요.",["수면 점수 35% + 심박 변이도 25% + 안정 심박 25% + 최근 3일 수면 15%","심박 변이도·안정 심박은 내 최근 30일 평소와 비교해요.","없는 항목은 빼고 나머지 비율로 다시 나눠요."],"85 이상 매우 좋음 · 70 이상 좋음 · 55 이상 보통 · 40 이상 주의 · 그 아래 쉬어가기"]};
 const mealOpen=new Set();
 function sleepDates(){const H=S.health;return H?[...new Set(arr(H.sleep).map(x=>x.date))].filter(d=>sleepOn(d)).sort():[];}
 /* 오늘 밤 목표 취침: 내일 예상 기상 − 7시간 30분, 부채가 3시간 넘으면 30분 앞당김.
@@ -373,13 +359,23 @@ async function flush(urgent){
   }catch(err){if(!same())stash(body,at);else{setSaved("연결이 안 돼요 · 곧 다시 저장할게요");dirty=true;retrySave();}}
   saving=false;
 }
+/* 2026-12-31-3: 서버가 보낸 자료를 한 곳에서 다듬는다. 빈 칸·엉뚱한 모양이 섞여도 그 항목만 버리고 나머지는 그대로 보여 준다 */
+const isObj=o=>!!o&&typeof o==="object"&&!Array.isArray(o),objs=v=>arr(v).filter(isObj),words=v=>arr(v).filter(x=>(typeof x==="string"&&x.trim())||typeof x==="number");
+const isDay=s=>/^\d{4}-\d\d-\d\d$/.test(str(s));
+function cleanBrief(b){const o=Object.assign({},b,{date:str(b.date),kind:str(b.kind),ai:isObj(b.ai)?b.ai:null,news:arr(b.news).filter(x=>isObj(x)||typeof x==="string"&&x)});
+  ["tiles","schedule","markets"].forEach(k=>o[k]=objs(b[k]));["alerts","priorities","tasks","items","questions"].forEach(k=>o[k]=words(b[k]));o.sections=objs(b.sections).map(s=>Object.assign({},s,{items:words(s.items)}));return o;}
+function cleanHealth(h){const o=Object.assign({},h,{sources:isObj(h.sources)?h.sources:null,healthAt:str(h.healthAt),backupAt:str(h.backupAt),daily:{}});
+  Object.keys(isObj(h.daily)?h.daily:{}).forEach(d=>{if(isDay(d)&&isObj(h.daily[d]))o.daily[d]=h.daily[d];});
+  o.sleep=objs(h.sleep).filter(x=>isDay(x.date)).map(x=>{const y=Object.assign({},x,{bed:str(x.bed),wake:str(x.wake)});["asleep","deep","rem","core","awakeMin","awakeCount","inBed"].forEach(k=>{if(k in x){const n=typeof x[k]==="object"||typeof x[k]==="boolean"?null:num(x[k]);y[k]=n!=null&&n>=0?n:null;}});return y;});
+  o.events=objs(h.events).filter(x=>str(x.title).trim()&&/^\d{4}-\d\d-\d\d/.test(str(x.start)));o.reminders=objs(h.reminders).filter(x=>str(x.title).trim());return o;}
+function clean(r){return{days:objs(r.days).filter(d=>isDay(d.date)),briefings:objs(r.briefings).filter(b=>isDay(b.date)).map(cleanBrief),health:isObj(r.health)?r.health.error?{error:str(r.health.error)}:cleanHealth(r.health):null};}
 let loading=false;
 async function load(show){
   if(!CFG.key){setStatus("연결이 필요해요 · 내 정보에서 비밀번호를 넣어 주세요","off");return;}
   if(loading)return;loading=true;if(show)setStatus("불러오는 중…","wait");
-  try{const res=await apiGet(!!show);
+  try{let res=await apiGet(!!show);
     if(!res||!res.ok){setStatus(res&&res.error==="key"?"비밀번호가 맞지 않아요":"불러오지 못했어요","off");}
-    else{const next={};arr(res.days).forEach(d=>{if(d&&d.date)next[d.date]=d;});S.days=next;
+    else{res=clean(res);const next={};arr(res.days).forEach(d=>{if(d&&d.date)next[d.date]=d;});S.days=next;
       {const p=pends();Object.keys(p).forEach(d=>{if(d===TODAY)return;const x=p[d],sv=next[d]?Date.parse(next[d].updatedAt):NaN;if(!x||!x.body||sv>x.at){unstash(d);return;}next[d]=x.body;});}   /* 서버에 더 새 기록이 있으면 그쪽을 따른다 */
       if(next[TODAY]&&!dirty&&!saving){const srv=normDay(TODAY,next[TODAY]);
         if(Date.now()-localEditAt>LOCAL_KEEP_MS||daySig(srv)===daySig(today)){today=srv;persistLocal(true);}
@@ -398,7 +394,7 @@ function loadLocal(){const old=jget("ys_today",{});if(old.day&&typeof old.day===
   if(old.date&&old.date<TODAY)ls("ys_today","null");
   const o=readLocal();if(!o)return;localEditAt=Number(o.at)||0;
   if(!o.synced||Date.now()-localEditAt<=LOCAL_KEEP_MS){const q=o.day;today=normDay(TODAY,Object.assign({},q,{condition:arr(q.condition).join(","),mood:arr(q.mood).join(","),supplement:arr(q.supplement).join(","),alcohol:q.alcohol&&typeof q.alcohol==="object"?serAlc(q.alcohol):""}));if(!o.synced)dirty=true;}}
-function loadCache(){try{const c=JSON.parse(ls("ys_cache")||"null");if(!c)return;arr(c.days).forEach(d=>{if(d&&d.date)S.days[d.date]=d;});if(S.days[TODAY])today=normDay(TODAY,S.days[TODAY]);
+function loadCache(){try{let c=JSON.parse(ls("ys_cache")||"null");if(!isObj(c))return;c=clean(c);arr(c.days).forEach(d=>{if(d&&d.date)S.days[d.date]=d;});if(S.days[TODAY])today=normDay(TODAY,S.days[TODAY]);
   S.briefs=arr(c.briefings).filter(b=>b&&b.date).sort((a,b)=>str(b.createdAt).localeCompare(str(a.createdAt)));if(c.health&&!c.health.error)S.health=normHealth(c.health);}catch(e){}}
 /* Health Auto Export 요약에는 '침대 시간'·'깬 횟수'가 없을 수 있다 → 침대 시간은 잔 시간+깨어 있던 시간으로 채운다 */
 function normHealth(h){arr(h.sleep).forEach(x=>{if(x.inBed==null&&x.asleep!=null)x.inBed=x.asleep+(x.awakeMin||0);});return h;}
@@ -454,7 +450,9 @@ const ranks=a=>{const s=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=[];for(let 
 function corr(x,y){const mx=avg(x),my=avg(y);let a=0,b=0,c=0;for(let i=0;i<x.length;i++){const p=x[i]-mx,q=y[i]-my;a+=p*q;b+=p*p;c+=q*q;}return b&&c?a/Math.sqrt(b*c):0;}
 function patterns(n){n=n||90;const out=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
   PAIRS.forEach(([a,b,lag,w,p,q])=>{const X=[],Y=[];for(let i=1;i<=n;i++){const d=addDays(TODAY,-i),x=MET[a].f(d),y=MET[b].f(addDays(d,lag));if(x!=null&&y!=null){X.push(x);Y.push(y);}}
-    if(X.length<14)return;const rx=ranks(X),ry=ranks(Y),r=corr(rx,ry);let hit=0;const z=ry.slice();for(let t=0;t<1000;t++){for(let i=z.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[z[i],z[j]]=[z[j],z[i]];}if(Math.abs(corr(rx,z))>=Math.abs(r)-1e-9)hit++;}
+    if(X.length<14)return;const rx=ranks(X),ry=ranks(Y),r=corr(rx,ry),N=X.length,m=(N-1)/2,A=Float64Array.from(rx,x=>x-m),z=Float64Array.from(ry,y=>y-m);let hit=0,lim=0;for(let i=0;i<N;i++)lim+=A[i]*z[i];lim=Math.abs(lim)-1e-7;
+    /* 순위의 평균과 흩어짐은 섞어도 그대로라서 곱의 합만 비교하면 같은 답이 나온다 */
+    for(let t=0;t<1000;t++){let s=0;for(let i=N-1;i>=0;i--){if(i){const j=Math.floor(rnd()*(i+1)),q=z[i];z[i]=z[j];z[j]=q;}s+=A[i]*z[i];}if(s>=lim||-s>=lim)hit++;}
     out.push({a,b,r,n:X.length,p:(hit+1)/1001,text:w+" "+(r>0?p:q)});});
   out.sort((x,y)=>x.p-y.p);let cut=-1;out.forEach((o,i)=>{if(o.p<=.05*(i+1)/out.length)cut=i;});return{tested:out.length,found:out.filter((o,i)=>i<=cut&&Math.abs(o.r)>=.3)};}
 /* ---------- 체중 ----------
@@ -651,7 +649,7 @@ function ai(id){const n=aiName(id);if(n&&window.AIP)try{window.AIP.afterRender(n
 const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes();};
 /* ---------- 하루 풍경 ----------
    배경 여섯 장(밤·푸른 새벽·해돋이·낮·늦은 오후·노을)을 시각에 맞춰 겹쳐 바꾼다. 해 뜨고 지는 시각은 서울 기준으로 날짜마다 계산 */
-const SKN=["night","pre","dawn","noon","gold","dusk"],SKAC=[[176,206,255],[208,208,255],[255,214,190],[222,244,190],[255,202,130],[255,178,122]],SKTOP=[[13,24,46],[40,64,112],[88,92,112],[80,102,128],[74,92,106],[84,82,122]],SKFIX={dawn:0,noon:1,dusk:2,night:3};
+const SKAC=[[176,206,255],[208,208,255],[255,214,190],[222,244,190],[255,202,130],[255,178,122]],SKTOP=[[13,24,46],[40,64,112],[88,92,112],[80,102,128],[74,92,106],[84,82,122]],SKFIX={dawn:0,noon:1,dusk:2,night:3};
 let sunK="",sunV=null;
 function sun(){if(sunK===TODAY)return sunV;const d=parseYmd(TODAY),q=Math.PI/180,T=(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),3)/864e5+2440587.5-2451545)/36525,L=(280.46646+T*36000.76983)%360,M=(357.52911+T*35999.05029)*q,e=.016708634-T*.000042037,lam=(L+Math.sin(M)*(1.914602-T*.004817)+Math.sin(2*M)*.019993+Math.sin(3*M)*.000289-.00569)*q,ep=(23.43929-T*.0130042+.00256*Math.cos((125.04-1934.136*T)*q))*q,dc=Math.asin(Math.sin(ep)*Math.sin(lam)),y=Math.tan(ep/2)**2,l=L*q,eq=4/q*(y*Math.sin(2*l)-2*e*Math.sin(M)+4*e*y*Math.sin(M)*Math.cos(2*l)-.5*y*y*Math.sin(4*l)-1.25*e*e*Math.sin(2*M)),la=37.5665*q,ha=Math.acos((Math.cos(90.833*q)-Math.sin(la)*Math.sin(dc))/(Math.cos(la)*Math.cos(dc)))/q,mid=1260-4*126.978-eq;sunK=TODAY;return sunV={r:Math.round(mid-4*ha),s:Math.round(mid+4*ha)};}
 const skyMode=()=>{const m=ls("ys_sky");return m in SKFIX?m:"auto";};
@@ -663,8 +661,8 @@ function skyAt(t){const{r,s}=sun(),m=skyMode();if(m!=="auto")t=[r,Math.round((r+
 let skyT=null;
 /* live: 손가락으로 끄는 동안. 이때는 첫 화면의 색만 바꾸고, 멈추면 앱 전체에 맞춘다 */
 function paintSky(t,live){const k=skyAt(t);skyT=t;document.querySelectorAll("#sky [data-k]").forEach(e=>{const v=k.o[+e.dataset.k];e.style.opacity=v;e.style.visibility=v>.002?"visible":"hidden";});$("root").style.setProperty("--accent",k.ac);
-  if(!live){const R=document.documentElement;R.style.setProperty("--accent",k.ac);R.style.setProperty("--top",k.top);$("themeColor").setAttribute("content",k.top);}}
-function skyScroll(){const v=document.querySelector(".tabv.on .scroll"),k=tab==="home"?clamp((v?v.scrollTop:0)/240,0,1):1;$("skyS").style.opacity=(k*.85).toFixed(3);$("skyD").style.opacity=(k*(tab==="home"?.5:.55)).toFixed(3);}
+  if(!live){const R=document.documentElement;R.style.setProperty("--accent",k.ac);R.style.setProperty("--top",k.top);$("themeColor").setAttribute("content",k.top);skyScroll();}}
+function skyScroll(){const v=document.querySelector(".tabv.on .scroll"),k=tab==="home"?clamp((v?v.scrollTop:0)/240,0,1):1;const dim=skyAt(skyT==null?nowMin():skyT).dark?.55:.7;$("skyS").style.opacity=(k*.85).toFixed(3);$("skyD").style.opacity=(k*dim).toFixed(3);}   /* 낮 풍경은 밝아서 더 어둡게 덮어야 글자가 읽힌다 */
 
 /* ---------- 손가락 ---------- */
 /* 화면 어디서든 오른쪽으로 밀면 뒤로. 맨 왼쪽 24px은 아이폰 기본 제스처에 양보한다 */
@@ -803,7 +801,7 @@ const RULES=[
 {k:"overdue",g:"over",i:"list",s:44,if:c=>c.over.length>0&&c.hr>=9,t:c=>"지난 할 일 "+c.over.length+"개",y:c=>c.over.slice(-1)[0].title+(c.over.length>1?" 외 "+(c.over.length-1)+"개":""),f:c=>c.over.slice(-6).map(r=>shortDate(str(r.due).slice(0,10))+" "+r.title),a:()=>["모아 보기","go:over"]},
 {k:"stale",g:"sync",i:"refresh",s:64,if:c=>c.age!=null&&c.age>SYNC_LATE_H,t:()=>"폰 뒤를 톡톡해 주세요",y:c=>"건강·일정이 "+Math.round(c.age)+"시간 전 것이에요",f:()=>["마지막 Apple 백업 "+lastHealthAt()],a:()=>["다시 불러오기","sync"]},
 {k:"no-sleep",g:"sync",i:"refresh",s:58,if:c=>c.hr>=7&&c.hr<14&&S.health&&!c.night&&c.age!=null&&c.age<=SYNC_LATE_H,t:()=>"지난밤 수면이 아직 없어요",y:()=>"일어난 뒤 폰 뒤를 톡톡하면 들어와요",f:()=>["마지막 Apple 백업 "+lastHealthAt()],a:()=>["다시 불러오기","sync"]},
-{k:"rhr3",g:"body",i:"heart",s:68,if:c=>c.rhr&&c.rhr2&&/높음/.test(c.rhr.st)&&/높음/.test(c.rhr2.st)&&c.hrv&&/낮음/.test(c.hrv.st),t:()=>"오늘은 회복을 먼저",y:()=>"이틀째 안정 심박이 높고 HRV는 낮아요",f:c=>["안정 심박 "+Math.round(c.rhr.y)+" (평소 "+Math.round(c.rhr.b.med)+")","HRV "+Math.round(c.hrv.y)+"ms (평소 "+Math.round(c.hrv.b.med)+")","진단이 아닌 참고예요. 불편하면 진료를 받아 주세요"],a:()=>["심장 보기","go:heart"]},
+{k:"rhr3",g:"body",i:"heart",s:68,if:c=>c.rhr&&c.rhr2&&/높음/.test(c.rhr.st)&&/높음/.test(c.rhr2.st)&&c.hrv&&/낮음/.test(c.hrv.st),t:()=>"오늘은 회복을 먼저",y:()=>"이틀째 안정 심박이 높고 심박 변이도는 낮아요",f:c=>["안정 심박 "+Math.round(c.rhr.y)+" (평소 "+Math.round(c.rhr.b.med)+")","심박 변이도 "+Math.round(c.hrv.y)+"ms (평소 "+Math.round(c.hrv.b.med)+")","진단이 아닌 참고예요. 불편하면 진료를 받아 주세요"],a:()=>["심장 보기","go:heart"]},
 {k:"low-ready",g:"body",i:"bed",s:56,if:c=>c.hr<18&&c.L.score!=null&&c.L.score<55,t:()=>"운동은 가볍게",y:c=>"컨디션 "+c.L.score+"점 · 걷기나 스트레칭이면 충분해요",f:c=>c.L.facts,a:()=>["몸 상태 보기","tab:body"]},
 {k:"high-ready",g:"body",i:"run",s:26,if:c=>c.hr>=8&&c.hr<20&&c.L.score!=null&&c.L.score>=80&&!c.day.workout.length,t:()=>"운동하기 좋은 날",y:c=>"컨디션 "+c.L.score+"점으로 회복이 잘 됐어요",f:c=>c.L.facts,a:()=>["운동 기록","pick:work"]},
 {k:"short-night",g:"body",i:"moon",s:54,if:c=>c.hr<16&&c.night&&c.night.asleep<330,t:c=>"지난밤 "+hm(c.night.asleep)+"밖에 못 잤어요",y:()=>"점심 뒤 20분 안쪽 낮잠이 도움이 돼요",f:c=>["잠든 시각 "+hhmmStr(c.night.bed),"일어난 시각 "+hhmmStr(c.night.wake)],a:()=>["수면 보기","go:sleep"]},
@@ -871,13 +869,6 @@ function bars(ids,val,o){o=o||{};const v=ids.map(val),mx=Math.max(o.goal?o.goal*
 function stackSeg(s,p){if(!s)return'<u style="height:0"></u>';const t=s.reduce((a,x)=>a+(x[0]||0),0)||1;return'<u class="st" style="height:'+p.toFixed(1)+'%">'+s.map(([v,c])=>v?'<i style="flex:'+v+';background:var('+c+')"></i>':"").join("")+'</u>';}
 function spark(v,color){const a=v.map((x,i)=>[i,x]).filter(x=>x[1]!=null);if(a.length<2)return"";const lo=Math.min(...a.map(x=>x[1])),hi=Math.max(...a.map(x=>x[1])),sp=hi-lo||1,W=72,H=26;const pt=a.map(([i,x])=>[(i/(v.length-1)*(W-6)+3).toFixed(1),(H-4-(x-lo)/sp*(H-8)).toFixed(1)]);const l=pt[pt.length-1];
   return'<svg class="spark" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><polyline points="'+pt.map(p=>p.join(",")).join(" ")+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+l[0]+'" cy="'+l[1]+'" r="2.6" fill="'+color+'"/></svg>';}
-/* 눈금 게이지: 270도. tick 눈금 · dot 위치 · seg 열 칸 */
-function gauge(p,size,inner,color,kind){p=clamp(p||0,0,1);const R=size/2,pt=(a,r)=>{const t=(a-135)*Math.PI/180;return(R+r*Math.sin(t)).toFixed(1)+" "+(R-r*Math.cos(t)).toFixed(1);},arc=(a,b,r)=>"M"+pt(a,r)+"A"+r+" "+r+" 0 "+(b-a>180?1:0)+" 1 "+pt(b,r);let g="";
-  if(kind==="dot"){const r=R-5;g='<path d="'+arc(0,270,r)+'" stroke="var(--track)" stroke-width="3" stroke-linecap="round"/>'+(p?'<path d="'+arc(0,Math.max(1,270*p),r)+'" stroke="'+color+'" stroke-width="3" stroke-linecap="round"/><circle cx="'+pt(270*p,r).split(" ")[0]+'" cy="'+pt(270*p,r).split(" ")[1]+'" r="4.6" fill="'+color+'"/>':"");}
-  else if(kind==="seg"){const r=R-4.5,n=Math.round(p*10);for(let i=0;i<10;i++)g+='<path d="'+arc(i*27+2.5,i*27+24.5,r)+'" stroke="'+(i<n?color:"var(--track)")+'" stroke-width="7"/>';}
-  else{const N=size>100?54:30,L=size>100?14:9;let on="",off="";for(let i=0;i<=N;i++){const a=i*270/N,s="M"+pt(a,R-1)+"L"+pt(a,R-1-L);if(p&&i/N<=p+.001)on+=s;else off+=s;}g='<path d="'+off+'" stroke="var(--track)" stroke-width="2"/><path d="'+on+'" stroke="'+color+'" stroke-width="2.4"/>';}
-  return'<span class="dial" style="width:'+size+'px;height:'+size+'px"><svg viewBox="0 0 '+size+' '+size+'" fill="none" aria-hidden="true">'+g+'</svg><span>'+inner+'</span></span>';}
-const dial=(p,size,w,inner,color)=>gauge(p,size,inner,color||"var(--ink)","tick");
 const lastIds=n=>Array.from({length:n},(_,i)=>addDays(TODAY,i-n+1));
 
 /* ---------- 오늘: 첫 화면 한 장면 ----------
@@ -935,11 +926,6 @@ function cDo(c){const L=judge(c),n=L.slice(0,3);if(!n.length)return hd("챙길 �
   return hd("챙길 것",L.length>3?'<button class="lk" data-act="allrules">'+(L.length-3)+'개 더</button>':"")+card(n.map((o,i)=>'<button class="row tap do'+(i?"":" top")+'" data-rule="'+o.k+'"><span class="ri '+(o.s>=70?"hot":"")+'">'+ico(o.i)+'</span><span class="rm"><b>'+esc(o.t)+'</b><small>'+esc(o.y)+'</small></span>'+ico("chev","ico-sm rc")+'</button>').join(""),"list dos");}
 const EVI=[[/생일|기념/,"heart"],[/운동|헬스|필라|PT/i,"run"],[/병원|검진|진료|치과/,"pulse"],[/약속|저녁|점심|식사|모임|카페/,"smile"],[/비행|출국|공항|여행|기차/,"foot"],[/제출|서류|자료|정산|예산|보고|품의|출력/,"doc"],[/수업|강의|시험|공부/,"list"],[/회의|미팅|면담|방문/,"user"]];
 const evi=x=>{const m=EVI.find(e=>e[0].test(x.title));return m?m[1]:x.src==="R"?"check":"cal";};
-function tlRows(items,isToday,now){let drew=false,h="",pe=null;const gap=(a,b)=>b-a>=60?'<div class="gap">'+until(b-a)+' 비어 있어요</div>':"";items.forEach(x=>{const past=isToday&&x.m!=null&&x.m<now&&!(x.em>now);
-    if(isToday&&!drew&&x.m!=null&&x.m>=now){h+='<div class="nowl" aria-label="지금 '+clockStr(now)+'"><span>'+clockStr(now)+'</span></div>';drew=true;pe=Math.max(pe||0,now);}
-    if(x.m!=null){if(pe!=null)h+=gap(pe,x.m);pe=Math.max(pe||0,x.em>x.m?x.em:x.m);}
-    h+='<button class="ev tap'+(past?" past":"")+(x.src==="R"?" rem":"")+'" data-ev="'+(isToday?"":"D"+planDay+"|")+x.id+'"><span class="et">'+(x.time||"하루")+'</span><span class="ed">'+ico(evi(x),"ico-xs")+'</span><span class="em"><b>'+esc(ttl(x.title))+'</b><small>'+[x.end?x.time+"–"+x.end:"",x.loc,x.cal].filter(Boolean).map(esc).join(" · ")+'</small></span></button>';});
-  if(isToday&&!drew&&items.some(x=>x.m!=null))h+='<div class="nowl"><span>'+clockStr(now)+'</span></div>';return h;}
 const evRow=(x,pre)=>'<button class="ev tap'+(x.src==="R"?" rem":"")+'" data-ev="'+pre+x.id+'"><span class="et">'+(x.time||"하루")+'</span><span class="em"><b>'+esc(ttl(x.title))+'</b><small>'+[x.loc,x.cal].filter(Boolean).map(esc).join(" · ")+'</small></span>'+ico("chev","ico-sm rc")+'</button>';
 function cFlow(c){const left=c.items.filter(x=>x.m==null||x.m>=c.now||x.em>c.now);const ev=c.hr>=19&&!left.some(x=>x.m!=null);const L=ev?c.tmr:left;
   return hd(ev?"내일":"남은 일정",'<button class="lk" data-go="plan">전체 보기</button>')+card(L.length?L.slice(0,5).map(x=>evRow(x,ev?"T":"")).join("")+(L.length>5?'<button class="more" data-go="plan">'+(L.length-5)+'개 더 보기</button>':""):empty(ev?"내일은 비어 있어요":"남은 일정이 없어요",ev?"푹 쉬어도 되는 날이에요":"오늘 할 일을 모두 지나왔어요"),"flow");}
@@ -952,7 +938,7 @@ function renderHome(){applyLunchDefault();const c=ctx(),d=parseYmd(TODAY);const 
   if(!CFG.key)cards.push(["key",card(empty("KORA와 연결해 주세요","앱 비밀번호를 넣으면 일정·건강·기록이 모두 들어와요",'<button class="btn" data-go="link">연결하기</button>'))]);
   else if(waiting()&&!S.briefs.length)cards.push(["sk",skel(4)]);
   else if(!S.loadedAt&&!S.health&&!S.briefs.length)cards.push(hero(),["fail",card(empty("아직 불러오지 못했어요",esc(statusMsg.split(" · ")[0])+". 기록은 지금도 남길 수 있어요",reBtn))],["log",hd("기록하기")+cLog(c)]);
-  else cards.push(hero(),["off",off?'<div class="note">'+ico("cloud","ico-sm")+'오프라인이에요. 기록은 이 폰에 저장했다가 보내요.</div>':""],["body",cBody(c)],["do",cDo(c)],["flow",cFlow(c)],["log",hd("더 기록하기")+cLog(c)],["ask",cAsk(c)]);
+  else cards.push(hero(),["off",off?'<div class="note">'+ico("cloud","ico-sm")+'오프라인이에요. 기록은 이 폰에 저장했다가 보내요.</div>':statusState==="off"&&!S.loadedAt?'<div class="note"><span>새 자료를 못 받아서 전에 받은 내용을 보여 드려요.</span><button class="lk" onclick="koraReload()">다시 시도</button></div>':""],["body",cBody(c)],["do",cDo(c)],["flow",cFlow(c)],["log",hd("더 기록하기")+cLog(c)],["ask",cAsk(c)]);
   paint(root,cards);if(!busy&&pk==null)paintSky(nowMin());settle();}
 
 /* ---------- 일정 ---------- */
@@ -962,12 +948,12 @@ function renderPlan(){if(!planDay)planDay=TODAY;const c=ctx(),base=addDays(TODAY
   
   const clashT=clash(it.filter(x=>x.m!=null&&x.src!=="R"),isT?c.now:0);
   const notes=S.briefs.filter(b=>(b.kind==="출발"&&str(b.date)>=TODAY)||(b.kind==="마감"&&str(b.date)===TODAY)).slice(0,3);
-  const up=[];for(let i=1;i<7;i++){const d=addDays(TODAY,i);if(d===planDay)continue;const x=planItems(d).filter(x=>x.src!=="R");if(x.length)up.push([d,x]);}
+  const up=[],long=new Set();for(let i=1;i<7;i++){const d=addDays(TODAY,i);const x=planItems(d).filter(x=>x.src!=="R"&&!(x.range&&long.has(x.title+x.range)));x.forEach(y=>y.range&&long.add(y.title+y.range));if(d!==planDay&&x.length)up.push([d,x]);}   /* 여러 날 이어지는 일정은 처음 한 번만 */
   const birth=arr(H&&H.reminders).filter(r=>/생일/.test(str(r.list))&&str(r.due).slice(0,10)>=TODAY&&str(r.due).slice(0,10)<=addDays(TODAY,30)).sort((a,b)=>str(a.due).localeCompare(str(b.due)));
   paint($("v-plan"),[["head",head((m.getMonth()+1)+"월 "+m.getDate()+"일",WEEK[m.getDay()]+"요일"+(HOLI.includes(planDay)?" · 공휴일":"")+" · 일정 "+it.length+"개",planDay!==TODAY||planWeek?'<button class="btn soft mini" data-act="today">오늘</button>':"")],["week",strip],
     ["day",(clashT?'<div class="note warn">'+ico("bell","ico-sm")+'<span>'+esc(clashT[0].time+" "+ttl(clashT[0].title))+' · '+esc(clashT[1].time+" "+ttl(clashT[1].title))+'<br>시간이 겹쳐요</span></div>':"")+(it.length?planList(it,isT,c.now,planDay):card(waiting()?'<div class="sk"><i></i><i></i></div>':empty(!H?"일정을 아직 못 받았어요":out?"이 날은 아직 받아 온 일정이 없어요":"비어 있는 날이에요",!H?esc(syncState()[2]):out?"Apple 백업은 오늘부터 7일치를 보내 줘요":"새 일정은 Claude에게 말하면 캘린더에 넣어 줘요"),"flow"))],
     ["notes",notes.length?hd("출발 · 마감")+card(notes.map(noticeRow).join(""),"list"):""],
-    ["up",up.length?hd("이번 주 남은 일정")+card(up.map(([d,x])=>'<button class="row tap" data-pd="'+d+'"><span class="dt"><b>'+parseYmd(d).getDate()+'</b><small>'+WEEK[parseYmd(d).getDay()]+'</small></span><span class="rm"><b>'+esc(ttl(x[0].title))+'</b><small>'+esc(x[0].time||"하루 종일")+(x.length>1?" · 외 "+(x.length-1)+"개":"")+'</small></span>'+ico("chev","ico-sm rc")+'</button>').join(""),"list"):""],
+    ["up",up.length?hd("다가오는 일정")+card(up.map(([d,x])=>'<button class="row tap" data-pd="'+d+'"><span class="dt"><b>'+parseYmd(d).getDate()+'</b><small>'+WEEK[parseYmd(d).getDay()]+'</small></span><span class="rm"><b>'+esc(ttl(x[0].title))+'</b><small>'+esc(x[0].range||x[0].time||"하루 종일")+(x.length>1?" · 외 "+(x.length-1)+"개":"")+'</small></span>'+ico("chev","ico-sm rc")+'</button>').join(""),"list"):""],
     ["over",c.over.length?card(row({go:"over",i:"list",c:"c-heart",t:"지난 할 일 "+c.over.length+"개",s:"Apple 미리 알림에서 완료하지 않은 것"}),"list"):""],
     ["birth",birth.length?hd("다가오는 생일")+card(birth.map(r=>{const k=str(r.due).slice(0,10),n=Math.round((parseYmd(k)-parseYmd(TODAY))/864e5);return row({i:"heart",c:"c-heart",t:esc(noEmo(r.title)),s:shortDate(k),r:n?"D-"+n:"오늘"});}).join(""),"list"):""],
     ["foot",H&&H.backupAt?'<p class="foot">Apple 백업 '+esc(H.backupAt)+' 기준</p>':""]]);}
@@ -995,8 +981,8 @@ function renderHealth(){const c=ctx(),L=c.L,H=S.health,ref=addDays(TODAY,-1);con
   if(waiting())hero=skel(1);
   else if(!H)hero=card(empty("건강 데이터가 아직 없어요",esc(syncState()[2]),reBtn));
   else if(L.score==null)hero=card(empty("오늘 점수는 아직이에요",esc(L.tip),reBtn));
-  else{const pl={"수면":"moon","HRV":"pulse","안정심박":"heart","최근 3일 수면":"bed"};
-    hero='<div class="ready"><div class="rt bn"><b class="huge">'+nm("rs",L.score)+'</b><div class="rx"><span class="lv" style="--c:var('+lvc(L.score)+')">'+ico(lv5(L.score)[3],"ico-xs")+lv5(L.score)[1]+'</span><p>'+esc(L.tip)+'</p></div></div><div class="rul" style="--p:'+clamp(L.score,0,100)+'%" role="img" aria-label="컨디션 '+L.score+'점, 100점까지"><i></i></div></div>';partsC=hd("점수는 이렇게 나왔어요")+card('<div class="parts">'+L.c.parts.map(p=>'<div class="pt"><span>'+ico(pl[p.k]||"list","ico-xs")+p.k+'</span><i><u style="width:'+Math.round(clamp(p.v,0,1)*100)+'%"></u></i><b>'+Math.round(clamp(p.v,0,1)*100)+'</b></div>').join("")+'</div><button class="lk in" data-info="ready">계산 방법 보기</button>');}
+  else{const KN_={"HRV":"심박 변이도","안정심박":"안정 심박"},pl={"수면":"moon","HRV":"pulse","안정심박":"heart","최근 3일 수면":"bed"};
+    hero='<div class="ready"><div class="rt bn"><b class="huge">'+nm("rs",L.score)+'</b><div class="rx"><span class="lv" style="--c:var('+lvc(L.score)+')">'+ico(lv5(L.score)[3],"ico-xs")+lv5(L.score)[1]+'</span><p>'+esc(L.tip)+'</p></div></div><div class="rul" style="--p:'+clamp(L.score,0,100)+'%" role="img" aria-label="컨디션 '+L.score+'점, 100점까지"><i></i></div></div>';partsC=hd("점수는 이렇게 나왔어요")+card('<div class="parts">'+L.c.parts.map(p=>'<div class="pt"><span>'+ico(pl[p.k]||"list","ico-xs")+(KN_[p.k]||p.k)+'</span><i><u style="width:'+Math.round(clamp(p.v,0,1)*100)+'%"></u></i><b>'+Math.round(clamp(p.v,0,1)*100)+'</b></div>').join("")+'</div><button class="lk in" data-info="ready">계산 방법 보기</button>');}
   const ws=weightState(),mt=mealsOf(TODAY),wp=weekPlan();
   /* 도시락 칸: 중요한 것일수록 큰 칸 */
   const tile=(go_,t,big,s,g,cl)=>'<button class="tile tap '+(cl||"")+'" data-go="'+go_+'"><span class="tt">'+t+'</span><b>'+big+'</b><small>'+s+'</small>'+(g||"")+'</button>';
@@ -1020,7 +1006,7 @@ function dayDetail(d){const x=dayData(d)||blankDay(d),c=SCORE.condition(d),n=sle
 function renderMe(){const[ss,,msg]=syncState();const age=healthAge();
   paint($("v-me"),[["head",head("나","KORA "+APP_VER,"")],
     ["sync",card(row({go:"link",i:"link",c:ss==="연결됨"?"c-good":"c-heart",t:"연결 · 동기화",s:'<span id="statusLine">'+esc(statusMsg||ss)+'</span>',r:'<i id="netDot" class="net '+statusState+'"></i>'})+row({go:"ai",i:"spark",c:"c-accent",t:"KORA AI",s:ls("ai_token")?(ls("ai_on")==="0"?"꺼짐":"켜짐"):"연결 전"}),"list")],
-    ["set",hd("설정")+card(row({go:"look",i:"sun",c:"c-caf",t:"화면",s:({auto:"하루 따라 바뀌는 풍경",dawn:"해 뜰 때 풍경",noon:"낮 풍경",dusk:"노을 풍경",night:"밤 풍경"})[skyMode()]+" · 글자 "+({"1":"보통","1.12":"크게","1.25":"아주 크게"})[ls("ys_font")||"1"]})+row({go:"defaults",i:"check",c:"c-act",t:"기록 기본값",s:lunchDefOn()?"평일 점심 "+esc(lunchPlace()):"점심 자동 기록 꺼짐"})+row({go:"hiddenr",i:"list",c:"c-sleep",t:"안내 규칙",s:RULES.length+"가지 규칙 · 오늘 숨긴 것 "+hidden().length+"개"}),"list")],
+    ["set",hd("설정")+card(row({go:"look",i:"sun",c:"c-caf",t:"화면",s:({auto:"하루 따라 바뀌는 풍경",dawn:"해 뜰 때 풍경",noon:"낮 풍경",dusk:"노을 풍경",night:"밤 풍경"})[skyMode()]+" · 글자 "+FONTS[fontK()]})+row({go:"defaults",i:"check",c:"c-act",t:"기록 기본값",s:lunchDefOn()?"평일 점심 "+esc(lunchPlace()):"점심 자동 기록 꺼짐"})+row({go:"hiddenr",i:"list",c:"c-sleep",t:"안내 규칙",s:RULES.length+"가지 규칙 · 오늘 숨긴 것 "+hidden().length+"개"}),"list")],
     ["info",hd("알아 두기")+card(row({go:"brieftime",i:"bell",c:"c-water",t:"브리핑 시간",s:"아침·저녁 하루 두 번"})+row({go:"quality",i:"pulse",c:"c-heart",t:"자료 상태",s:"빠진 날 · 이상한 값 · 옮기기"})+row({go:"data",i:"shield",c:"c-good",t:"데이터와 개인정보",s:"어디에 저장되는지"}),"list")]]);}
 
 /* ---------- 화면들 ---------- */
@@ -1036,7 +1022,7 @@ let inboxF="전체";
 const PAGES={
 sleep:{title:"수면",render(){const H=S.health,D=sleepDates();if(!D.length)return[["e",card(empty("수면 기록이 없어요",esc(syncState()[2]),reBtn))]];
   const last=D[D.length-1];if(!sleepView||!D.includes(sleepView))sleepView=last;const n=sleepOn(sleepView),i=D.indexOf(sleepView),s=SCORE.sleep(n,sleepsBefore(n.date)),prev=sleepsBefore(n.date).slice(0,7),pa=avg(prev.map(x=>x.asleep));
-  const debt=sleepDebt(),tb=targetBed(debt),eff=n.inBed?n.asleep/n.inBed:null,R=lastSleeps(rangeS),ids=lastIds(rangeS);const tot=(n.deep||0)+(n.core||0)+(n.rem||0)+(n.awakeMin||0);const sg=[["deep","깊은","--deep"],["core","얕은","--core"],["rem","REM","--rem"],["awakeMin","깸","--awake"]];
+  const debt=sleepDebt(),tb=targetBed(debt),eff=n.inBed?n.asleep/n.inBed:null,R=lastSleeps(rangeS),ids=lastIds(rangeS);const tot=(n.deep||0)+(n.core||0)+(n.rem||0)+(n.awakeMin||0);const sg=[["deep","깊은 잠","--deep"],["core","얕은 잠","--core"],["rem","렘","--rem"],["awakeMin","깸","--awake"]];
   const beds=R.map(x=>bedMin(x.bed)).filter(x=>x!=null),wk=R.map(x=>minOfDay(x.wake)).filter(x=>x!=null),sd=a=>{if(a.length<3)return null;const m=avg(a);return Math.sqrt(avg(a.map(x=>(x-m)*(x-m))));},bsd=sd(beds);const aiT=n.date===TODAY?briefAI("sleep"):"";
   const late=last!==TODAY&&sleepView===last?'<div class="note">'+ico("clock","ico-sm")+'지난밤 기록이 아직 없어서 '+shortDate(last)+' 아침 기록을 보여 줘요.</div>':"";
   return[["scn",scene(hm(n.asleep)+".",usual(n)?usual(n)+".":"",obj("moon"))],["late",late],
@@ -1055,7 +1041,7 @@ heart:{title:"심장",render(){const ref=addDays(TODAY,-1);const msg={"안정심
   const rv=metric(ref,"안정심박"),rb=vsBase("안정심박",ref);return[["scn",scene(rv!=null?Math.round(rv)+"bpm.":"기록이 없어요.",rv!=null?"어제 안정 심박이에요"+(rb?". "+(rb.st==="평소 범위"?"평소와 비슷해요":"평소보다 "+(/높음/.test(rb.st)?"높아요":"낮아요"))+".":"."):"폰 뒤를 톡톡하면 들어와요.",obj("heart"))],["e",a||b||c?"":card(empty("어제 심장 기록이 없어요",esc(syncState()[2]),reBtn))],["a",a],["b",b],["c",c],["o",oth?hd("호흡 · 산소")+card('<div class="kvs">'+oth+'</div>'):""],["f",'<p class="foot">어제 값과 내 최근 30일을 비교했어요. 띠는 30일 중 가운데 절반이에요. 진단이 아니에요.</p>']];}},
 act:{title:"활동",render(){const G=goal("step"),ids=lastIds(7),t=metric(TODAY,"걸음"),ref=addDays(TODAY,-1),past=ids.slice(0,6).map(d=>metric(d,"걸음")).filter(x=>x!=null);const m=(k,n,u,dg)=>{const y=metric(ref,k);return y==null?"":kv(n,(dg?Math.round(y*10)/10:fmtN(y))+'<em>'+u+'</em>');};const o=m("활동에너지","활동량","kcal")+m("운동시간","운동 시간","분")+m("거리","이동 거리","km",1)+m("스탠드시간","서 있던 시간","분");
   if(t==null&&!past.length)return[["e",card(empty("걸음 기록이 없어요",esc(syncState()[2]),reBtn))]];
-  return[["scn",scene(t==null?"걸음을 기다려요":fmtN(t)+"걸음.",t==null?"폰 뒤를 톡톡하면 들어와요.":t>=G?"오늘 목표 "+fmtN(G)+"보를 채웠어요.":"목표까지 "+fmtN(G-t)+"걸음 남았어요.",obj(ringOf(t,G)),{p2:t!=null&&t<G?"약 "+Math.ceil((G-t)/110)+"분 걸으면 돼요.":""})],["s",""&&card('<div class="rt">'+dial((t||0)/G,112,11,'<b>'+(t==null?"—":Math.round(t/G*100))+'</b><small>%</small>',"var(--c-act)")+'<div class="rx"><b class="big">'+fmtN(t)+'<small>보</small></b><p>'+(t==null?"오늘 걸음은 아직이에요":t>=G?"목표 "+fmtN(G)+"보를 채웠어요":"목표까지 "+fmtN(G-t)+"보 · 약 "+Math.ceil((G-t)/110)+"분")+'</p></div></div>')],["w",hd("최근 7일")+card(bars(ids,d=>metric(d,"걸음"),{goal:G,goalT:G%1000?fmtN(G):G/1000+"천",color:"var(--c-act)",fmt:x=>x>=1000?(Math.round(x/100)/10)+"k":x,say:x=>fmtN(x)+"보"})+'<p class="tx sm">지난 6일 중 '+past.filter(x=>x>=G).length+'일 목표를 채웠고, 평균 '+fmtN(avg(past))+'보예요.</p>')],["o",o?hd("어제")+card('<div class="kvs">'+o+'</div>'):""]];}},
+  return[["scn",scene(t==null?"걸음을 기다려요":fmtN(t)+"걸음.",t==null?"폰 뒤를 톡톡하면 들어와요.":t>=G?"오늘 목표 "+fmtN(G)+"보를 채웠어요.":"목표까지 "+fmtN(G-t)+"걸음 남았어요.",obj(ringOf(t,G)),{p2:t!=null&&t<G?"약 "+Math.ceil((G-t)/110)+"분 걸으면 돼요.":""})],["w",hd("최근 7일")+card(bars(ids,d=>metric(d,"걸음"),{goal:G,goalT:G%1000?fmtN(G):G/1000+"천",color:"var(--c-act)",fmt:x=>x>=1000?(Math.round(x/100)/10)+"k":x,say:x=>fmtN(x)+"보"})+'<p class="tx sm">지난 6일 중 '+past.filter(x=>x>=G).length+'일 목표를 채웠고, 평균 '+fmtN(avg(past))+'보예요.</p>')],["o",o?hd("어제")+card('<div class="kvs">'+o+'</div>'):""]];}},
 now:{title:"다음 일정",render(){const c=ctx(),f=focusOf(c),e=f.e,rest=c.items.filter(x=>x!==e&&(x.m==null||x.m>=c.now||x.em>c.now)),K=(k,v)=>v?'<div class="kv"><small>'+k+'</small><b>'+v+'</b></div>':"";
   const L=f.mode==="tmr"?c.tmr.filter(x=>x!==e):rest;
   return[["scn",scene(f.mode==="next"?e.time+".":esc(f.big)+(f.mode==="cur"||f.mode==="tmr"?".":""),e?esc(ttl(e.title))+".":f.mode==="none"?"폰 뒤를 톡톡하면 일정이 들어와요.":c.items.length?"시간 없는 할 일이 남아 있을 수 있어요.":"오늘은 정해진 일정이 없어요.",clockOb(),{p2:f.mode==="next"?(e.m-c.now<1?"지금 시작해요.":until(e.m-c.now)+" 남았어요."):f.mode==="tmr"?"내일 첫 일정이에요.":f.mode==="cur"?"지금 하고 있어요.":""})],
@@ -1081,7 +1067,7 @@ over:{title:"지난 할 일",render(){const o=ctx().over.slice().reverse();retur
 inbox:{title:"알림함",vid:"v-brief",render(){const L=S.briefs.filter(x=>inboxF==="브리핑"?BRIEF_KINDS.includes(x.kind):inboxF==="알림"?!BRIEF_KINDS.includes(x.kind):true).slice(0,60);let cur=null,buf=[],out=[["sub",'<div class="page-sub"></div>'],["seg",seg("inbox",[["전체","전체"],["브리핑","브리핑"],["알림","알림"]],inboxF)]];
   const flush_=()=>{if(buf.length)out.push(["d"+cur,hd(cur===TODAY?"오늘":cur===addDays(TODAY,-1)?"어제":korDate(cur))+card(buf.join(""),"list")]);buf=[];};L.forEach(b=>{const d=str(b.date);if(d!==cur){flush_();cur=d;}buf.push(noticeRow(b));});flush_();
   if(!L.length)out.push(["e",card(empty("받은 소식이 없어요","브리핑과 알림은 폰 푸시와 채팅으로 먼저 가요"))]);return out;},left(){markSeen();}},
-look:{title:"화면",render(){return[["t",hd("배경")+card('<div class="pk">'+[["auto","하루 따라"],["dawn","해 뜰 때"],["noon","낮"],["dusk","노을"],["night","밤"]].map(([v,l])=>'<button data-act="sky" data-v="'+v+'" class="'+(skyMode()===v?"on":"")+'" aria-pressed="'+(skyMode()===v)+'">'+l+'</button>').join("")+'</div><p class="tx sm">하루 따라를 고르면 해가 뜨고 지는 시각에 맞춰 풍경과 강조색이 바뀌어요.</p>')],["f",hd("글자 크기")+card(seg("font",[["1","보통"],["1.12","크게"],["1.25","아주 크게"]],ls("ys_font")||"1")+'<p class="tx">이 크기로 보여요.</p>')],["m",hd("움직임")+card(seg("motion",[["on","켜기"],["off","줄이기"]],ls("ys_motion")==="off"?"off":"on")+'<p class="tx sm">아이폰의 동작 줄이기를 켜면 여기도 자동으로 줄어요.</p>')]];}},
+look:{title:"화면",render(){return[["t",hd("배경")+card('<div class="pk">'+[["auto","하루 따라"],["dawn","해 뜰 때"],["noon","낮"],["dusk","노을"],["night","밤"]].map(([v,l])=>'<button data-act="sky" data-v="'+v+'" class="'+(skyMode()===v?"on":"")+'" aria-pressed="'+(skyMode()===v)+'">'+l+'</button>').join("")+'</div><p class="tx sm">하루 따라를 고르면 해가 뜨고 지는 시각에 맞춰 풍경과 강조색이 바뀌어요.</p>')],["f",hd("글자 크기")+card(seg("font",[["1","보통"],["1.12","크게"],["1.25","아주 크게"]],fontK())+'<p class="tx">이 크기로 보여요.</p>')],["m",hd("움직임")+card(seg("motion",[["on","켜기"],["off","줄이기"]],ls("ys_motion")==="off"?"off":"on")+'<p class="tx sm">아이폰의 동작 줄이기를 켜면 여기도 자동으로 줄어요.</p>')]];}},
 defaults:{title:"기록 기본값",render(){return[["l",card('<div class="tr"><span><b>평일 점심 자동 기록</b><small>공휴일은 빼고, 오전 11시가 지나면 넣어요</small></span><button class="tg" data-act="lunchdef" role="switch" aria-checked="'+lunchDefOn()+'" aria-label="평일 점심 자동 기록"><i></i></button></div>')],["p",hd("점심 장소")+card('<div class="ar"><input class="field" id="lunchIn" maxlength="30" aria-label="점심 장소" value="'+esc(lunchPlace())+'"><button class="btn" id="lunchSave" data-act="lunchsave">저장</button></div>')]];}},
 link:{title:"연결 · 동기화",render(){const[ss,cl,ms]=syncState();const B=S.health&&S.health.sources&&S.health.sources.backup;return[["s",card(row({i:"refresh",c:"c-good",t:ss,s:esc(ms)})+'<div class="pad"><button class="btn soft wide sync-btn" onclick="koraReload()">'+ico("refresh","ico-sm")+'지금 다시 불러오기</button></div>',"list")],["k",hd("앱 비밀번호")+card('<input class="field" id="keyIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호" aria-label="앱 비밀번호"><button class="btn wide" id="keySave" data-act="keysave">확인하고 저장</button><p class="tx sm" id="keyMsg" role="status">'+(CFG.key?"이 기기에 저장되어 있어요":"")+'</p>')],["h",hd("건강 데이터")+card('<p class="tx">폰 뒤를 두 번 톡톡하면 단축어 "Apple 백업"이 수면·걸음·심박·일정·미리 알림을 한 번에 보내요.</p><p class="tx sm">'+(B?B.ok?"마지막 백업 "+esc(B.at||"—"):"백업 문서를 읽지 못했어요: "+esc(B.error||""):"아직 백업 상태를 받지 못했어요")+'</p>')]];}},
 ai:{title:"KORA AI",vid:"v-me2",render(){return[["x",""]];}},
@@ -1090,9 +1076,12 @@ hiddenr:{title:"안내 규칙",render(){const hid=hidden(),J=judge(ctx());const 
 brieftime:{title:"브리핑 시간",render(){return[["l",card(row({i:"sun",c:"c-caf",t:"아침 브리핑",s:"평일 7:00 · 주말 10:00"})+row({i:"moon",c:"c-sleep",t:"저녁 정리",s:"매일 19:30"})+row({i:"clock",c:"c-act",t:"급한 것만",s:"출발 · 마감 · 비"}),"list")],["f",'<p class="foot">브리핑은 폰 푸시와 채팅으로 와요. 시간을 바꾸려면 Claude에게 말해 주세요.</p>']];}},
 data:{title:"데이터와 개인정보",render(){return[["a",card('<p class="tx"><b>기록</b><br>내 구글 시트 "연서의 하루 데이터"에 저장돼요. 이 폰에도 사본이 있어서 인터넷이 없어도 열려요.</p><p class="tx"><b>점수</b><br>앱이 정해진 계산식으로 직접 계산해요. 자료가 부족하면 점수를 만들지 않아요.</p><p class="tx"><b>건강 · 체중 · 영양</b><br>계산과 분석은 이 폰 안에서 해요. 체중과 영양은 이 폰에만 있어요.</p><p class="tx"><b>AI</b><br>변화 화면에서 물을 때는 보낼 요약을 먼저 보여 드리고, 고른 것만 보내요. KORA AI 설정의 "건강 요약을 AI와 공유"가 켜져 있으면 서버의 AI도 7일 평균을 읽어요.</p><p class="tx"><b>안내</b><br>짐작으로 말하지 않고, 안내마다 근거를 볼 수 있어요.</p>')],["v",'<p class="foot">버전 '+APP_VER+'</p>']];}}
 };
-function renderPage(id){const p=PAGES[id],r=$(p.vid||"b-"+id);if(!p||!r)return;paint(r,p.render());settle();
+function renderPage(id){const p=PAGES[id],r=$(p.vid||"b-"+id);if(!p||!r)return;guard(r,()=>{paint(r,p.render());settle();});
   if(id==="log"){const f=$("fMemo");if(f&&!f.__b){f.__b=1;f.addEventListener("input",e=>{today.memo=e.target.value;changed(false);});}}}
-function renderTab(t){if(t==="home")renderHome();else if(t==="plan")renderPlan();else if(t==="body")renderHealth();else if(t==="me")renderMe();}
+/* 한 화면을 그리다 문제가 생겨도 앱 전체가 멈추지 않게: 그 화면에만 안내를 띄우고 나머지는 그대로 쓴다 */
+function guard(root,fn){try{fn();}catch(e){console.warn("KORA render",e);try{if(root&&!root.children.length)paint(root,[["err",card(empty("이 화면을 그리지 못했어요","기록은 그대로 있어요. 다시 불러와도 같으면 알려 주세요",reBtn))]]);}catch(x){}}}
+const DRAW={home:renderHome,plan:renderPlan,body:renderHealth,me:renderMe};
+function renderTab(t){if(DRAW[t])guard($("v-"+vid(t)),DRAW[t]);}
 function curTab(){return tab;}
 function renderAll(){renderTab(tab);layers.forEach(l=>{if(l.type==="page")renderPage(l.id);});if(sheetFn)refreshSheet();}
 /* 화면이 막 열렸거나 기간·지표를 바꿨을 때만 막대가 자라난다 (기록 한 번에 그래프 전체가 다시 움직이지 않게) */
@@ -1226,13 +1215,14 @@ function trendCard(){const M=MET[tK],D=trendData(),v=D.map(x=>x.x).filter(has);i
 function cmpText(k,n,lab){const M=MET[k],c=compare(k,n);if(!c.ok)return'<b>'+lab+'</b> 비교하려면 '+M.n+' 기록이 양쪽에 '+c.need+'일씩 필요해요 <em>(지금 '+c.have+'일 · 전 '+c.had+'일)</em>';return'<b>'+lab+'</b> '+(c.flat?"비슷해요":(c.d>0?"늘었어요":"줄었어요"))+' <em>'+M.t(c.was)+' → '+M.t(c.now)+' ('+c.m+'일 · '+c.n+'일 기록)</em>';}
 function heat(){const M=MET[tK],d0=addDays(TODAY,-parseYmd(TODAY).getDay()-25*7),V=[];for(let i=0;i<182;i++){const d=addDays(d0,i);V.push(d>TODAY?undefined:M.f(d));}const v=V.filter(has).sort((a,b)=>a-b);if(v.length<21)return"";const q=x=>v.findIndex(y=>y>=x)/v.length;
   return hd("6개월 한눈에")+card('<div class="heat" role="img" aria-label="'+M.n+' 최근 6개월, 기록 '+v.length+'일" style="--c:var('+M.c+')">'+V.map(x=>'<i class="'+(x===undefined?"fu":!has(x)?"no":"h"+(1+Math.min(3,Math.floor(q(x)*4))))+'"></i>').join("")+'</div><p class="tx sm">진할수록 내 기록 중 높은 날이에요. 빈칸은 기록이 없는 날이에요.</p>');}
-let patK="",patV=null;function patOnce(){const k=TODAY+"|"+(S.loadedAt?+S.loadedAt:0)+"|"+Object.keys(S.days).length;if(patK!==k){patK=k;patV=patterns(90);}return patV;}
+/* 무거운 비교는 화면이 다 열린 뒤에 한 번만 하고, 새 자료가 오기 전까지 그 답을 쓴다 */
+let patK="",patV=null,patT=null;function patOnce(){const k=TODAY+"|"+(S.loadedAt?+S.loadedAt:0)+"|"+Object.keys(S.days).length;if(patK!==k&&!patT)patT=setTimeout(()=>{patT=null;patK=k;try{patV=patterns(90);}catch(e){patV={tested:0,found:[]};}if(layers.some(l=>l.id==="trend"))renderPage("trend");},T_PAGE+120);return patV;}
 const Q0=["지난달 평균 수면","이번 주 가장 많이 걸은 날","최근 30일 평균 안정 심박"];
 Object.assign(PAGES,{
 trend:{title:"변화",render(){const pt=patOnce();return[["k",'<div class="mchips" data-hs role="group" aria-label="지표 고르기">'+Object.keys(MET).map(k=>'<button data-act="tk" data-v="'+k+'" class="'+(tK===k?"on":"")+'" aria-pressed="'+(tK===k)+'">'+MET[k].n+'</button>').join("")+'</div>'],["r",seg("tr",[["week","7일"],["month","30일"],["half","6개월"]],tR)],["c",trendCard()],
   ["cmp",hd("전과 비교하면")+card('<ul class="cmp"><li>'+cmpText(tK,7,"그 전 7일보다")+'</li><li>'+cmpText(tK,30,"그 전 30일보다")+'</li><li>'+cmpText(tK,90,"그 전 90일보다")+'</li></ul>')],["h",heat()],
   ["q",hd("내 기록에 묻기")+card('<div class="ar"><input class="field" id="qaIn" enterkeyhint="search" maxlength="80" placeholder="지난달 평균 수면" aria-label="내 기록에 묻기" value="'+esc(qaT)+'"><button class="btn" data-act="qa">찾기</button></div>'+(qaA?'<p class="tx qa" role="status"><b>'+esc(qaA.t)+'</b>'+(qaA.note?'<small>'+esc(qaA.note)+'</small>':"")+'</p>':'<div class="ask in">'+Q0.map(x=>'<button class="chip" data-act="qaex" data-v="'+x+'">'+x+'</button>').join("")+'</div>')+'<p class="tx sm">인터넷 없이 이 폰 안의 기록만으로 답해요.</p>')],
-  ["p",hd("함께 움직인 것")+card(pt.found.length?pt.found.slice(0,4).map(x=>'<div class="pat"><b>'+esc(x.text)+'</b><small>'+x.n+'일 비교 · 관련 '+(Math.abs(x.r)>=.5?"뚜렷함":"약간")+'</small></div>').join("")+'<p class="tx sm">같이 변했다는 뜻이고, 원인이라는 뜻은 아니에요.</p>':empty(pt.tested?"뚜렷한 관련은 없어요":"아직 비교할 기록이 부족해요",pt.tested?"9가지 조합 중 "+pt.tested+"가지를 비교했어요. 우연일 수 있는 건 말하지 않아요":"두 가지 기록이 함께 있는 날이 14일 넘게 필요해요"))],
+  ["p",hd("함께 움직인 것")+card(!pt?'<p class="tx sm">기록을 비교하고 있어요</p>':pt.found.length?pt.found.slice(0,4).map(x=>'<div class="pat"><b>'+esc(x.text)+'</b><small>'+x.n+'일 비교 · 관련 '+(Math.abs(x.r)>=.5?"뚜렷함":"약간")+'</small></div>').join("")+'<p class="tx sm">같이 변했다는 뜻이고, 원인이라는 뜻은 아니에요.</p>':empty(pt.tested?"뚜렷한 관련은 없어요":"아직 비교할 기록이 부족해요",pt.tested?"9가지 조합 중 "+pt.tested+"가지를 비교했어요. 우연일 수 있는 건 말하지 않아요":"두 가지 기록이 함께 있는 날이 14일 넘게 필요해요"))],
   ["ai",'<button class="btn soft wide" data-act="asktrend">'+ico("spark","ico-sm")+'KORA AI에게 더 묻기</button>'],["f",'<p class="foot">건강 기록은 이 폰에 최대 13개월 보관돼요. 생활 관리를 돕는 참고용이고 진단이 아니에요.</p>']];}},
 weight:{title:"체중",render(){const b=bodyLog(),cf=bodyCfg(),st=weightState(),ds=Object.keys(b).sort().reverse(),last=ds[0]?b[ds[0]]:null,t=b[TODAY]||{};
   const L=span(TODAY,60).map(d=>[b[d]?b[d].kg:null,smooth(d)]),v=L.flat().filter(has),lo=Math.min(...v)-.5,hi=Math.max(...v)+.5,X=i=>(i/59*320).toFixed(1),Y=x=>(120-(x-lo)/(hi-lo||1)*110).toFixed(1);const pts=L.map((x,i)=>b[addDays(TODAY,i-59)]?X(i)+","+Y(x[1]):null).filter(Boolean);
@@ -1241,7 +1231,7 @@ weight:{title:"체중",render(){const b=bodyLog(),cf=bodyCfg(),st=weightState(),
   ["g",hd("목표")+card('<div class="wi"><label><small>목표 체중</small><span><input class="field" id="wGoal" enterkeyhint="done" inputmode="decimal" maxlength="5" value="'+(cf.goal||"")+'" aria-label="목표 체중 kg"><em>kg</em></span></label><label><small>키</small><span><input class="field" id="wCm" enterkeyhint="done" inputmode="decimal" maxlength="5" value="'+(cf.cm||"")+'" aria-label="키 cm"><em>cm</em></span></label></div><button class="btn soft wide" data-act="wgoal">목표 저장</button><p class="tx sm" id="gMsg" role="status">'+(cf.goal?st.path?"지금 흐름이 이어지면 약 "+st.path[0]+(st.path[1]&&st.path[1]!==st.path[0]?"~"+st.path[1]:"")+"주"+(st.path[1]?"":" 이상")+" 뒤예요. 예상일 뿐이라 범위로 보여 드려요.":"3주 동안 8번 넘게 기록하면 예상 범위를 보여 드려요. 지금 흐름이 목표 쪽이 아니면 예상은 만들지 않아요.":"목표는 없어도 돼요. 흐름만 봐도 충분해요.")+'</p>')],
   ["l",ds.length?hd("기록")+card(ds.slice(0,10).map(d=>'<div class="row"><span class="rm"><b>'+b[d].kg+'kg'+(b[d].fat?' · '+b[d].fat+'%':"")+'</b><small>'+korDate(d)+'</small></span><button class="lk" data-act="wdel" data-v="'+d+'" aria-label="'+korDate(d)+' 체중 지우기">지우기</button></div>').join(""),"list"):""],["f",'<p class="foot">체중은 먹고 마신 양에 따라 하루에도 오르내려요. 하루 숫자보다 흐름을 봐 주세요.</p>']];}},
 meals:{title:"식사",render(){const m=mealsOf(TODAY),N=nutri(m),nx={breakfast:"아침",lunch:"점심",dinner:"저녁"},A=alc30(),out=metric(addDays(TODAY,-1),"활동에너지"),rest=metric(addDays(TODAY,-1),"휴식에너지");const sum=4*N.c+4*N.p+9*N.f||1;const W=span(TODAY,7).map(d=>[d,mealsOf(d)]);
-  return[["b",'<button class="askb tap" data-act="say">'+ico("mic","c-accent")+'<span>말하듯 기록하기</span></button>'],["t",hd("오늘")+card(m.length?'<div class="mh"><span><small class="cap">기록한 것만 더하면</small><strong class="blk">약 '+fmtN(N.kcal)+'<em>kcal</em></strong></span></div><div class="stg">'+[[4*N.c,"--deep"],[4*N.p,"--rem"],[9*N.f,"--core"]].map(([x,c])=>x?'<i style="flex:'+Math.max(1,x/sum*100)+';background:var('+c+')"></i>':"").join("")+'</div><div class="lgd three">'+[["탄수화물",N.c,"--deep"],["단백질",N.p,"--rem"],["지방",N.f,"--core"]].map(([l,x,c])=>'<div><i style="background:var('+c+')"></i><small>'+l+'</small><b>'+Math.round(x)+'g</b></div>').join("")+'</div>'+(N.un?'<p class="tx sm">표에 없는 '+N.un+'가지는 계산에 넣지 않았어요.</p>':""):empty("오늘 적은 식사가 없어요","한 끼만 적어도 괜찮아요"))],
+  return[["b",'<button class="askb mid tap" data-act="say">'+ico("mic")+'<span>말하듯 기록하기</span></button>'],["t",hd("오늘")+card(m.length?'<div class="mh"><span><small class="cap">기록한 것만 더하면</small><strong class="blk">약 '+fmtN(N.kcal)+'<em>kcal</em></strong></span></div><div class="stg">'+[[4*N.c,"--deep"],[4*N.p,"--rem"],[9*N.f,"--core"]].map(([x,c])=>x?'<i style="flex:'+Math.max(1,x/sum*100)+';background:var('+c+')"></i>':"").join("")+'</div><div class="lgd three">'+[["탄수화물",N.c,"--deep"],["단백질",N.p,"--rem"],["지방",N.f,"--core"]].map(([l,x,c])=>'<div><i style="background:var('+c+')"></i><small>'+l+'</small><b>'+Math.round(x)+'g</b></div>').join("")+'</div>'+(N.un?'<p class="tx sm">표에 없는 '+N.un+'가지는 계산에 넣지 않았어요.</p>':""):empty("오늘 적은 식사가 없어요","한 끼만 적어도 괜찮아요"))],
   ["l",m.length?card(m.map((x,i)=>{const f=FOOD.find(y=>y[0]===x.n);return'<div class="row"><span class="rm"><b>'+esc(x.n)+(x.q!==1?" "+x.q+"인분":"")+'</b><small>'+nx[x.s]+(f?" · 약 "+fmtN(f[2]*x.q)+"kcal":" · 이름만 기록")+'</small></span><button class="lk" data-act="mdel" data-v="'+i+'" aria-label="'+esc(x.n)+' 지우기">지우기</button></div>';}).join(""),"list"):""],
   ["w",W.some(x=>x[1].length)?hd("최근 7일")+card('<div class="kvs">'+kv("적은 날",W.filter(x=>x[1].length).length+"일")+kv("적은 음식",W.reduce((a,x)=>a+x[1].length,0)+"개")+'</div><p class="tx sm">빠진 끼니가 있을 수 있어서 하루 평균 열량은 계산하지 않아요.</p>'):""],
   ["e",has(out)?hd("어제 쓴 에너지")+card('<div class="kvs">'+kv("활동",fmtN(out)+"<em>kcal</em>")+(has(rest)?kv("가만히 있을 때",fmtN(rest)+"<em>kcal</em>"):"")+'</div><p class="tx sm">워치 추정치예요. 먹은 양도 어림값이라 서로 빼서 보지 않는 게 좋아요.</p>'):""],
@@ -1277,7 +1267,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
 document.addEventListener("change",e=>{if(e.target.id!=="impF"||!e.target.files[0])return;e.target.files[0].text().then(t=>{const er=restore(t);HIST=null;renderAll();const m=$("impMsg");if(m)m.textContent=er||"되살렸어요";});});
 
 /* ---------- 테마 · 글자 크기 · 움직임 ---------- */
-function applyTheme(){const R=document.documentElement;R.setAttribute("data-theme","dark");R.style.fontSize=(16*(+ls("ys_font")||1))+"px";R.classList.toggle("calm-motion",RM());paintSky(nowMin());}
+const FONTS={"1":"보통","1.12":"크게","1.25":"아주 크게"},fontK=()=>FONTS[ls("ys_font")]?+ls("ys_font"):1;
+function applyTheme(){const R=document.documentElement;R.setAttribute("data-theme","dark");R.style.fontSize=16*fontK()+"px";R.classList.toggle("calm-motion",RM());paintSky(nowMin());}
 if(mq){const f=()=>applyTheme();mq.addEventListener?mq.addEventListener("change",f):mq.addListener(f);}
 /* ---------- 새 버전 · 날짜 · 들어오고 나갈 때 ---------- */
 async function checkUpdate(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
