@@ -653,3 +653,17 @@ html,body,#stackRoot{background:var(--top)}
 .wp .done b{color:#B6F0CF}
 .wp .todo b{color:#fff}.kvs>.kv:only-child{grid-column:1/-1;border-bottom:0}
 .note>.lk{flex:none;white-space:nowrap;margin:-12px 0}.note>span:first-child{flex:1}.note:has(>.lk){align-items:center}
+
+/* ---------- 2027-01-02: 기다리는 그림 ----------
+   대화: 궤도·별자리·호수 불빛(ai.js) · 불러오기: 글 자리에 빛이 지나감 · 새로고침: 물결 · KORA 버튼: 숨쉬는 빛 */
+.bub.live.seen{animation:none}.bub.live .prog{gap:11px;padding:8px 18px 8px 10px;border-radius:26px;overflow:hidden;max-width:100%}.bub.live .prog canvas{display:block;flex:none;width:42px;height:42px}
+.bub.live .prog p{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}.bub.live .prog small{flex:none}
+.bub.live .prog.pic{display:block;width:100%;max-width:340px;padding:0;border-radius:24px}.bub.live .prog.pic canvas{width:100%;height:132px}.bub.live .prog.pic p{padding:10px 16px 12px}
+.sk i{position:relative;overflow:hidden;animation:none}.sk i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.6;transform:translate3d(-101%,0,0);animation:sweep2 1.7s ease-in-out infinite}.sk i:nth-child(2)::after{animation-delay:.12s}.sk i:nth-child(3)::after{animation-delay:.24s}
+@keyframes sweep2{70%,100%{transform:translate3d(101%,0,0)}}
+.ptr::before,.ptr::after{content:"";position:absolute;inset:3px;border-radius:50%;border:1.6px solid var(--accent);opacity:0;pointer-events:none}.ptr.spin::before,.ptr.spin::after{opacity:.5;animation:drop 1.8s cubic-bezier(.2,.6,.4,1) infinite both}.ptr.spin::after{animation-delay:.9s}.ptr.spin .ico{animation:none;opacity:0}
+@keyframes drop{from{transform:scale(.1);opacity:1}to{transform:scale(1.25);opacity:0}}
+.kora::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);opacity:0;pointer-events:none}.kora[data-state=thinking]::before{animation:halo 2.6s ease-out infinite}.kora[data-state=thinking] .core{animation:breath2 2.6s ease-in-out infinite}
+@keyframes halo{from{transform:none;opacity:.8}to{transform:scale(1.32);opacity:0}}@keyframes breath2{50%{transform:scale(.88);opacity:.75}}
+/* 진행 소식이 올 때 지난 말풍선까지 다시 깜빡이지 않게, 새로 온 말풍선만 떠오른다 */
+.ai-log .bub:not(:last-child){animation:none}

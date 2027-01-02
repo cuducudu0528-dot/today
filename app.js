@@ -1,7 +1,7 @@
-/* KORA 2026-12-31-3 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
+/* KORA 2027-01-02-1 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
 (function(){
 "use strict";
-const APP_VER="2026-12-31-3";
+const APP_VER="2027-01-02-1";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];

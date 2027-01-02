@@ -66,6 +66,7 @@ function orb(){let o=$("aiOrb");if(!o){o=el("button",{id:"aiOrb",class:"ai-orb",
 function setOrb(state){const o=orb();o.dataset.state=state;const tk=$("tabKora");if(tk){tk.dataset.state=state;tk.setAttribute("aria-label","KORA와 이야기하기 · "+({idle:"쉬는 중",thinking:"생각 중",waking:"할 말이 있어요"}[state]||""));}o.setAttribute("aria-label","AI 파트너 열기 · "+({idle:"쉬는 중",thinking:"생각 중",waking:"할 말이 있어요"}[state]||""));}
 function orbFromInbox(){if(ST.busy)return setOrb("thinking");setOrb(ST.inbox.some(i=>i.status==="NEW")?"waking":"idle");}
 
+const skl=()=>el("div",{class:"sk",role:"status","aria-label":"불러오는 중"},el("i"),el("i"),el("i"));
 /* ---------- 대화 화면 (S102·S111) ---------- */
 function view(){let v=$("aiView");if(v)return v;
   v=el("div",{id:"aiView",class:"ai-view",role:"dialog","aria-modal":"true","aria-label":"AI 파트너"},
@@ -208,9 +209,44 @@ function thoughts(nodes,rootWhy,open){const d=el("details",{class:"thk"});if(ope
     n.skipped?el("small",{class:"skipnote",text:n.skipped}):null,
     typeof n.confidence==="number"?el("small",{class:"conf",text:"확신 "+Math.round(n.confidence*100)+"%"}):null)));
   d.appendChild(ol);return d;}
+/* ---------- 기다리는 그림 (2027-01-02) ----------
+   평소: 궤도(로고의 호가 세로선 둘레를 돈다) · 깊게 생각: 별자리 → 서버가 단계를 알려 주면 호수 불빛(단계만큼 켜진다)
+   화면에 보일 때만 그리고, 움직임 줄이기면 멈춘 그림으로 둔다 */
+const WAIT=(()=>{const T=Math.PI*2,cl=x=>Math.max(0,Math.min(1,x)),ez=x=>x*x*(3-2*x),ST7=[[.08,.62],[.22,.3],[.37,.55],[.5,.22],[.63,.5],[.78,.28],[.92,.6]];
+  let sky=null,rgb="176,206,255",run=null,raf=0,at=0;
+  const ac=a=>"rgba("+rgb+","+a+")",wh=a=>"rgba(255,255,255,"+a+")",wm=a=>"rgba(255,214,160,"+a+")";
+  const tint=()=>{const h=getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),m=/^#([0-9a-f]{6})$/i.exec(h);if(m){const n=parseInt(m[1],16);rgb=[n>>16,n>>8&255,n&255].join();}};
+  const calm=()=>document.documentElement.classList.contains("calm-motion")||matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dot=(c,x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,Math.max(0,r),0,T);c.fill();};
+  const glow=(c,x,y,r,f,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,f(a));g.addColorStop(1,f(0));c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);};
+  const back=(c,w,h,v)=>{c.fillStyle="#0C1833";c.fillRect(0,0,w,h);if(sky&&sky.naturalWidth){const W=sky.naturalWidth,H=sky.naturalHeight,sh=Math.min(W*h/w,H),sw=sh*w/h;c.drawImage(sky,(W-sw)/2,Math.min(H-sh,Math.max(0,v*H-sh/2)),sw,sh,0,0,w,h);}};
+  function orbit(c,w,h,t){const R=Math.min(w,h)*.34,x=w/2,y=h/2;c.lineCap="round";c.lineWidth=R*.15;glow(c,x,y,R*1.45,ac,.16*(.72+.28*Math.sin(t*2.2)));
+    [[0,2.5],[2.9,1.1],[4.5,1.1]].forEach(([a,l],i)=>{const q=t*1.5+.5*Math.sin(t*1.5+i*.5);c.strokeStyle=i===2?wh(.95):ac(1);c.beginPath();c.arc(x,y,R,a+q,a+q+l*(.8+.2*Math.sin(t*2+i)));c.stroke();});
+    c.strokeStyle=wh(.95);c.beginPath();c.moveTo(x,y-R*1.3);c.lineTo(x,y+R*1.3);c.stroke();}
+  function starsFig(c,w,h,t){back(c,w,h,.16);const u=t%4.6,out=1-cl((u-3.9)/.7),n=ST7.length,head=u/3.3*(n-1),q=ST7.map(([a,b],i)=>[a*w*.9+w*.05,b*h+Math.sin(t*1.2+i*2)*2]);c.lineWidth=1.3;c.lineCap="round";
+    for(let i=0;i<n-1;i++){const e=ez(cl(head-i));if(!e)continue;c.strokeStyle=ac(.75*out);c.beginPath();c.moveTo(q[i][0],q[i][1]);c.lineTo(q[i][0]+(q[i+1][0]-q[i][0])*e,q[i][1]+(q[i+1][1]-q[i][1])*e);c.stroke();}
+    q.forEach(([x,y],i)=>{const e=cl((head-i+.15)*3)*out;if(e)glow(c,x,y,13,ac,.5*e);dot(c,x,y,1.6+1.4*e,wh(.45+.55*e));});}
+  function lights(c,w,h,t,p){back(c,w,h,.3);const y=h*.5,g=c.createLinearGradient(0,y,0,h),n=12;g.addColorStop(0,"#1B3050");g.addColorStop(1,"#08101F");c.fillStyle=g;c.fillRect(0,y,w,h-y);
+    for(let i=0;i<n;i++){const x=w*(.1+.8*i/(n-1)),on=ez(cl(p*n-i)),yy=y-3-3*Math.sin(i*2.3);dot(c,x,yy,1.2,wh(.25));if(!on)continue;
+      glow(c,x,yy,11,wm,.5*on);dot(c,x,yy,2.2*on,"rgba(255,240,214,"+on+")");
+      for(let j=0;j<9;j++){c.fillStyle="rgba(255,205,150,"+on*(.6-j*.06)*(.75+.25*Math.sin(t*3+j+i*1.7))+")";c.fillRect(x-1.3+Math.sin(t*2.6+j*2.1+i)*.45,y+5+j*(h-y-10)/11,2.6,(h-y)/11.5);}}}
+  function draw(o,n){const cv=o.cv,w=cv.clientWidth,h=cv.clientHeight,d=Math.min(window.devicePixelRatio||1,2);if(!w||!h)return;
+    const W=Math.round(w*d),H=Math.round(h*d);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+    const c=cv.getContext("2d"),still=calm(),t=still?2.4:(n-o.t0)/1000,dt=Math.min(.1,(n-(o.last||n))/1000);o.last=n;c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+    if(!o.big)return orbit(c,w,h,t);
+    const m=o.m,has=m.max>0,to=has?cl((m.step||0)/m.max):0;o.p=still?to:o.p+(to-o.p)*Math.min(1,dt*2.5);o.mix=still?+has:cl(o.mix+(has?dt:-dt)*1.6);
+    if(o.mix<1)starsFig(c,w,h,t);if(o.mix>0){c.globalAlpha=1;if(o.mix<1){c.save();c.beginPath();c.rect(0,0,w*ez(o.mix),h);c.clip();lights(c,w,h,t,o.p);c.restore();}else lights(c,w,h,t,o.p);}}
+  function tick(n){raf=0;if(!run||!run.cv.isConnected||document.visibilityState!=="visible"){at=0;return;}
+    if(calm()){if(n-at>400){at=n;draw(run,n);}}else draw(run,n);raf=requestAnimationFrame(tick);}
+  const wake=()=>{if(run&&!raf)raf=requestAnimationFrame(tick);};
+  document.addEventListener("visibilitychange",wake);
+  /* 진행 소식이 올 때마다 목록을 새로 그려도 같은 그림을 이어서 쓴다 */
+  return function(m){let o=run&&run.m===m?run:null;if(!o){tint();o=run={m,big:!!m.deep,cv:el("canvas",{"aria-hidden":"true"}),t0:performance.now(),p:0,mix:0};at=0;
+      if(o.big&&!sky){sky=new Image();sky.src="img/sky-night.webp?v=1";}}
+    wake();return o;};})();
 /* 진행 표시 (S106) */
-function liveEl(m){const w=el("div",{class:"bub ai live"});
-  w.appendChild(el("div",{class:"prog"},el("span",{class:"dots"},el("i"),el("i"),el("i")),el("b",{text:m.doing||"생각 중"}),m.max?el("small",{text:(m.step||0)+"/"+m.max+"단계"}):null));
+function liveEl(m){const o=WAIT(m),w=el("div",{class:"bub ai live"+(o.seen?" seen":"")});o.seen=true;
+  w.appendChild(el("div",{class:"prog"+(o.big?" pic":"")},o.cv,el("p",{},el("b",{text:m.doing||"생각 중"}),m.max?el("small",{text:(m.step||0)+"/"+m.max+"단계"}):null)));
   if(m.nodes&&m.nodes.length)w.appendChild(thoughts(m.nodes,"",true));
   return w;}
 
@@ -356,7 +392,7 @@ async function send(o){
 const SOFT=/NETWORK|TIMEOUT|SERVER_HTML|BAD_RESPONSE|OFFLINE|EMPTY$/;
 function pause(ms){return new Promise(res=>{const t=setTimeout(done,ms);function done(){clearTimeout(t);if(ST.kick===done)ST.kick=null;res();}ST.kick=done;});}
 async function runTurn(P,o,fresh,doing){
-  const live={t:"live",doing:doing,nodes:[]};ST.msgs.push(live);ST.busy=true;ST.turnNo=(ST.turnNo||0)+1;setOrb("thinking");const sb=$("aiSend");if(sb)sb.disabled=true;
+  const live={t:"live",doing:doing,nodes:[],deep:!!P.deep};ST.msgs.push(live);ST.busy=true;ST.turnNo=(ST.turnNo||0)+1;setOrb("thinking");const sb=$("aiSend");if(sb)sb.disabled=true;
   ST.pending=P;LS("ai_pending",JSON.stringify(P));saveMsgs();renderLog(true);
   let got=null,sent=0,none=0,flight=0;P.gone=false;
   const fire=()=>{sent++;const my=++flight;P.gone=false;
@@ -414,7 +450,7 @@ async function loadTogether(){const [t,i]=await Promise.all([call({action:"toget
   if(t.ok)ST.together=t;if(i.ok){ST.inbox=i.items||[];orbFromInbox();}return t.ok;}
 function sideContent(){const T=ST.together;const box=el("div",{class:"side-in"});
   box.appendChild(el("div",{class:"side-hd"},el("b",{text:"우리가 함께 만든 것"})));
-  if(!T){box.appendChild(el("div",{class:"cap",text:enabled()?"불러오는 중…":"연결 전이에요"}));return box;}
+  if(!T){box.appendChild(enabled()?skl():el("div",{class:"cap",text:"연결 전이에요"}));return box;}
   box.appendChild(el("div",{class:"stats3"},stat(T.memory_count??0,"기억"),stat(T.persona_version?"v"+T.persona_version:"—","성격"),stat((T.pending_count||0)+(T.persona_pending||[]).length,"승인 대기")));
   const inb=ST.inbox.filter(x=>x.status==="NEW");
   if(inb.length){box.appendChild(el("div",{class:"lbl2",text:"먼저 말 건 것"}));inb.slice(0,3).forEach(x=>box.appendChild(questionCard(x)));}
@@ -523,9 +559,9 @@ function injectMe(){const v=$("v-me2");if(!v)return;const st=v.querySelector(".s
   conn.appendChild(el("div",{class:"trow"},el("span",{text:"연결 해제(이 기기 토큰 삭제)"}),el("button",{class:"btn-sub",onclick:()=>{if(!confirm("이 기기의 AI 주소·토큰을 지울까요?"))return;LS("ai_url",null);LS("ai_token",null);LS("ai_msgs",null);LS("ai_sid",null);stop();injectMe();}},"해제")));
   st.appendChild(conn);
   // 설정
-  const S2=el("div",{class:"card",id:"aiSettings"},el("div",{class:"card-hd",html:ico("gear","c-blue")+"<h3>AI 설정</h3>"}),el("div",{class:"cap",text:"불러오는 중…"}));
+  const S2=el("div",{class:"card",id:"aiSettings"},el("div",{class:"card-hd",html:ico("gear","c-blue")+"<h3>AI 설정</h3>"}),skl());
   st.appendChild(S2);
-  const U=el("div",{class:"card",id:"aiUsage"},el("div",{class:"card-hd",html:ico("pulse","c-accent")+"<h3>AI 사용량</h3>"}),el("div",{class:"cap",text:"불러오는 중…"}));
+  const U=el("div",{class:"card",id:"aiUsage"},el("div",{class:"card-hd",html:ico("pulse","c-accent")+"<h3>AI 사용량</h3>"}),skl());
   st.appendChild(U);
   Promise.all([call({action:"settings"}),call({action:"usage"})]).then(([s,u])=>{fillSettings(S2,s);fillUsage(U,u);});}
 // 설정 화면: 사고 프로필, 정밀 모드 기본값, 건강 요약 공유, 알림, 내보내기/초기화

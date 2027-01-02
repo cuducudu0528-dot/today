@@ -1,7 +1,7 @@
 /* KORA 서비스 워커 — 인터넷이 없거나 느려도 앱이 바로 열리게.
    · 앱 화면: 인터넷 우선, 2.5초 안에 안 오면 저장본  · 버전 붙은 파일·글꼴: 저장본 우선
    · 개인 자료(구글 스크립트 주소)와 version.txt는 절대 저장하지 않는다 */
-const V="kora-2026-12-31-3",SHELL=["./","index.html","app.css?v=2026-12-31-3","app.js?v=2026-12-31-3","ai.js?v=2026-12-31-3","manifest.json?v=8","icon-192.png?v=6"];
+const V="kora-2027-01-02-1",SHELL=["./","index.html","app.css?v=2027-01-02-1","app.js?v=2027-01-02-1","ai.js?v=2027-01-02-1","manifest.json?v=8","icon-192.png?v=6"];
 /* 사물 그림은 버전이 바뀌어도 다시 받지 않게 따로 둔다 */
 const IC="kora-img-1",IM=["clock","moon","umb","sun","cloud","heart"].concat([0,1,2,3,4,5,6,7,8].map(i=>"water"+i),Array.from({length:20},(_,i)=>"ring"+(i+1)*5),["night","pre","dawn","noon","gold","dusk"].flatMap(n=>["sky-"+n,"sky-"+n+"-s"])).map(n=>"img/"+n+".webp?v=1");
 self.addEventListener("install",e=>{const im=L=>caches.open(IC).then(c=>Promise.all(L.map(u=>c.match(u).then(m=>m||c.add(u).catch(()=>{})))));   /* 배경은 다 받은 뒤에 새 버전으로 바꾼다(8초까지만 기다림) */
