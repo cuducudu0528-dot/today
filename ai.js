@@ -116,11 +116,14 @@ function view(){let v=$("aiView");if(v)return v;
   // 글이 길어져도 커서가 있는 줄이 보이게
   ta.addEventListener("input",()=>{if(ta.selectionEnd===ta.value.length)ta.scrollTop=ta.scrollHeight;});
   return v;}
-function openChat(prefill){if(!enabled()){A.go("ai");return;}if(ST.open){if(prefill){$("aiIn").value=prefill;$("aiIn").dispatchEvent(new Event("input"));}return;}
+function putIn(t){const ta=$("aiIn");ta.value=t;ta.dispatchEvent(new Event("input"));}
+/* 2027-01-03: 두 번째 값이 있으면 입력칸에 넣기만 하지 않고 바로 보낸다. 처음 쓰는 기기는 이어 갈 대화 번호를 받은 뒤 보낸다 */
+async function askNow(t){if(!ST.sid&&ST.boot)try{await ST.boot;}catch(e){}if(ST.interview&&!ST.interview.done){if(ST.open)putIn(t);return;}submit(t);}
+function openChat(prefill,now){if(!enabled()){A.go("ai");return;}if(ST.open){if(prefill){if(now)askNow(prefill);else putIn(prefill);}return;}
   const v=view();ST.prevY=window.scrollY;ST.open=true;document.documentElement.classList.add("ai-open");v.classList.add("on");
   A.layer(v,hideChat);
-  renderLog();if(!ST.busy)call({action:"warm"},20000);boot();if(matchMedia("(min-width:820px)").matches)renderSide();   // ai16: 폰에서는 안 보이는 옆 칸을 부르지 않아 답이 빨라진다
-  if(prefill){$("aiIn").value=prefill;$("aiIn").dispatchEvent(new Event("input"));}
+  renderLog();if(!ST.busy)call({action:"warm"},20000);ST.boot=boot();if(matchMedia("(min-width:820px)").matches)renderSide();   // ai16: 폰에서는 안 보이는 옆 칸을 부르지 않아 답이 빨라진다
+  if(prefill){if(now)askNow(prefill);else putIn(prefill);}
   setTimeout(()=>{if(matchMedia("(hover:hover)").matches)$("aiIn").focus();},250);}
 function closeChat(){if(!ST.open)return;const t=A.top();if(t&&t.type==="sheet")A.back();A.back();}
 function hideChat(){const v=$("aiView");if(!v)return;if(v.contains(document.activeElement))document.activeElement.blur();v.classList.remove("on");ST.open=false;document.documentElement.classList.remove("ai-open");
@@ -247,6 +250,7 @@ const WAIT=(()=>{const T=Math.PI*2,cl=x=>Math.max(0,Math.min(1,x)),ez=x=>x*x*(3-
 /* 진행 표시 (S106) */
 function liveEl(m){const o=WAIT(m),w=el("div",{class:"bub ai live"+(o.seen?" seen":"")});o.seen=true;
   w.appendChild(el("div",{class:"prog"+(o.big?" pic":"")},o.cv,el("p",{},el("b",{text:m.doing||"생각 중"}),m.max?el("small",{text:(m.step||0)+"/"+m.max+"단계"}):null)));
+  if(m.slow)w.appendChild(el("button",{class:"ai-lnk",onclick:giveUp,text:"오래 걸리네요 · 그만 기다리기"}));
   if(m.nodes&&m.nodes.length)w.appendChild(thoughts(m.nodes,"",true));
   return w;}
 
@@ -368,14 +372,20 @@ function questionCard(it){const w=el("div",{class:"qcard"});
   return w;}
 
 /* ---------- 보내기 (S126: 하나의 파이프라인) ---------- */
-function sendFromBox(){const ta=$("aiIn");const v=ta.value.trim();if(!v||ST.busy)return;ta.value="";ta.style.height="auto";sendUserTurn({input:v,inputMode:"text",outputMode:"text"});}
+function sendFromBox(){const ta=$("aiIn");const v=ta.value.trim();if(!v)return;ta.value="";ta.style.height="auto";submit(v);}
+/* 앞 질문의 답을 기다리는 중이면 버리지 않고 줄을 세웠다가 답이 오면 이어서 보낸다 */
+function submit(v){if(!ST.busy){sendUserTurn({input:v,inputMode:"text",outputMode:"text"});return;}(ST.queue=ST.queue||[]).push(v);qHint();}
+function qHint(){const h=$("aiHint"),n=(ST.queue||[]).length;if(h&&!(ST.interview&&!ST.interview.done))h.textContent=n?"다음 질문 "+n+"개 기다리는 중":"";}
+function nextInLine(){if(ST.busy||!ST.queue||!ST.queue.length)return;const v=ST.queue.shift();qHint();sendUserTurn({input:v,inputMode:"text",outputMode:"text"});}
+/* 답이 너무 늦으면 기다리기를 멈출 수 있다 (서버가 늦게라도 답하면 다음에 열 때 보인다) */
+function giveUp(){const P=ST.pending;if(!P)return;ST.pending=null;LS("ai_pending",null);ST.busy=false;ST.msgs=ST.msgs.filter(m=>m.t!=="live");ST.msgs.push({t:"sys",kind:"info",text:"기다리기를 멈췄어요. 늦게라도 답이 만들어지면 다음에 열 때 보여 드려요."});if(ST.kick)ST.kick();saveMsgs();renderLog(true);orbFromInbox();nextInLine();}
 function sendUserTurn(o){return send(o);}
 async function send(o){
   if(ST.busy)return;
   // 인터뷰 중이면 답을 인터뷰로
   if(ST.interview&&!ST.interview.done&&!o.continue_token){
     ST.msgs=ST.msgs.filter(m=>m.t!=="empty");ST.msgs.push({t:"user",text:o.input});renderLog();ST.busy=true;
-    const r=await call({action:"persona_interview",answer:o.input});ST.busy=false;
+    const r=await call({action:"persona_interview",answer:o.input});ST.busy=false;setTimeout(nextInLine,350);
     if(!r.ok){ST.msgs.push({t:"sys",kind:"err",text:errText(r.error)});renderLog();return;}
     if(r.done){ST.interview={done:true};ST.persona=r.persona;header();$("aiHint").textContent="";ST.msgs.push({t:"ai",text:r.message||"준비됐어요."});}
     else{ST.interview=Object.assign({},ST.interview,{step:r.step,total:r.total,question:r.question});$("aiHint").textContent="인터뷰 "+(r.step+1)+"/"+r.total;ST.msgs.push({t:"ai",text:r.question,interviewQ:r.step});}
@@ -392,18 +402,19 @@ async function send(o){
 const SOFT=/NETWORK|TIMEOUT|SERVER_HTML|BAD_RESPONSE|OFFLINE|EMPTY$/;
 function pause(ms){return new Promise(res=>{const t=setTimeout(done,ms);function done(){clearTimeout(t);if(ST.kick===done)ST.kick=null;res();}ST.kick=done;});}
 async function runTurn(P,o,fresh,doing){
-  const live={t:"live",doing:doing,nodes:[],deep:!!P.deep};ST.msgs.push(live);ST.busy=true;ST.turnNo=(ST.turnNo||0)+1;setOrb("thinking");const sb=$("aiSend");if(sb)sb.disabled=true;
+  const live={t:"live",doing:doing,nodes:[],deep:!!P.deep};ST.msgs.push(live);ST.busy=true;ST.turnNo=(ST.turnNo||0)+1;setOrb("thinking");
   ST.pending=P;LS("ai_pending",JSON.stringify(P));saveMsgs();renderLog(true);
   let got=null,sent=0,none=0,flight=0;P.gone=false;
   const fire=()=>{sent++;const my=++flight;P.gone=false;
     call(P.payload,P.deep?300000:120000,true).then(r=>{if(ST.pending!==P||got)return;if(my===flight)flight=-flight;   // 이 연결은 끝남
       if(r.pending||(!r.ok&&SOFT.test(r.error||"")&&!r.final))return;got=r;if(ST.kick)ST.kick();});};
   const waiting=()=>flight>0&&!P.gone;
+  setTimeout(()=>{if(ST.pending===P&&!got){live.slow=true;renderLog();}},P.deep?45000:20000);
   if(fresh)fire();
   let n=0;
-  while(!got&&Date.now()-P.at<20*60000){
+  while(!got&&ST.pending===P&&Date.now()-P.at<20*60000){
     await pause(fresh&&n===0?2200:(n<20?1200:3000));n++;
-    if(got)break;if(document.visibilityState!=="visible"||navigator.onLine===false)continue;
+    if(got||ST.pending!==P)break;if(document.visibilityState!=="visible"||navigator.onLine===false)continue;
     const q=await call({action:"result",cid:P.cid,sessionId:P.sid,here:true},10000);
     if(got)break;
     if(!q.ok){if(!SOFT.test(q.error||"")){got=q;break;}continue;}
@@ -414,7 +425,7 @@ async function runTurn(P,o,fresh,doing){
   if(ST.pending!==P)return;
   finishTurn(got||{ok:false,error:"TIMEOUT"},o,live);}
 function finishTurn(r,o,live){ST.pending=null;LS("ai_pending",null);
-  ST.busy=false;const sb=$("aiSend");if(sb)sb.disabled=false;
+  ST.busy=false;setTimeout(nextInLine,350);
   ST.msgs=ST.msgs.filter(m=>m.t!=="live");
   if(!r.ok){ST.msgs.push({t:"sys",kind:"err",text:errText(r.error),retry:"send",payload:o});renderLog();orbFromInbox();return;}
   if(r.sessionId){ST.sid=r.sessionId;LS("ai_sid",ST.sid);}

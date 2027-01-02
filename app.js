@@ -1,7 +1,7 @@
-/* KORA 2027-01-02-1 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
+/* KORA 2027-01-03-1 — 전면 재설계 (자료·계산식·저장 방식은 이전 버전과 같음) */
 (function(){
 "use strict";
-const APP_VER="2027-01-02-1";
+const APP_VER="2027-01-03-1";
 const DEF_URL="https://script.google.com/macros/s/AKfycbxgoPMdod-SPlKH4gcsmEH5bg1GVYMmRDgropKc4qbqLEBAKAQlR95xIzrz75Zfh2o9dg/exec";
 const WEEK=["일","월","화","수","목","금","토"];
 const COND=[[1,"😫","지침"],[2,"😮‍💨","피곤"],[3,"🙂","보통"],[4,"😊","좋음"],[5,"🤩","최고"]];
@@ -859,7 +859,7 @@ const row=(o)=>{const T=o.go?"button":o.act?"button":"div";return'<'+T+' class="
 const card=(h,cls)=>'<div class="card '+(cls||"")+'">'+h+'</div>';
 const hd=(t,r)=>'<div class="sec"><h2>'+t+'</h2>'+(r||"")+'</div>';
 const empty=(b,t,btn)=>'<div class="empty"><b>'+b+'</b><span>'+t+'</span>'+(btn||"")+'</div>';
-const reBtn='<button class="btn soft" onclick="koraReload()">'+ico("refresh","ico-sm")+'다시 불러오기</button>';
+const reBtn='<button class="btn soft sync-btn" onclick="koraReload()">'+ico("refresh","ico-sm")+'다시 불러오기</button>';
 const skel=n=>Array.from({length:n},()=>'<div class="card sk" aria-hidden="true"><i></i><i></i><i></i></div>').join("");
 const waiting=()=>CFG.key&&!S.loadedAt&&!S.health&&!S.healthErr&&statusState!=="off";
 /* 그래프: 막대·쌓은 막대·선 (라이브러리 없이 직접 그려서 가볍게) */
@@ -1102,7 +1102,7 @@ function run(a,k){acted(k);const[x,v]=[a.split(":")[0],a.slice(a.indexOf(":")+1)
 const weekOf=d=>{const s=x=>{const p=parseYmd(x);p.setDate(p.getDate()-p.getDay());return p;};return Math.round((s(d)-s(TODAY))/6048e5);};
 document.addEventListener("click",e=>{const q=s=>e.target.closest(s);let b;
   if(b=q("[data-info]")){openSheet(INFO[b.dataset.info][0],infoHTML(b.dataset.info));return;}
-  if(b=q("[data-ask]")){const t=b.dataset.ask;if(layers.length)closeAll();window.AIP&&window.AIP.open(t||undefined);return;}
+  if(b=q("[data-ask]")){const t=b.dataset.ask;if(layers.length)closeAll();window.AIP&&window.AIP.open(t||undefined,!!t);return;}   /* 2027-01-03: 질문이 적힌 버튼은 누르면 바로 묻는다 */
   if(b=q("[data-hide]")){const k=b.dataset.hide;hideRule(k);back();renderTab(tab);toast("오늘은 숨길게요",()=>{unhideRule(k);renderTab(tab);});return;}
   if(b=q("[data-run]")){run(b.dataset.run,b.dataset.k);return;}
   if(b=q("[data-rule]")){openRule(b.dataset.rule);return;}
@@ -1205,7 +1205,7 @@ function saySave(){const P=sayP;if(!P)return;const before=JSON.parse(JSON.string
   back();changed(true);toast("기록했어요",()=>{Object.assign(today,before);saveMeals(TODAY,mB);if(bB)saveBody(TODAY,bB.kg,bB.fat);else delBody(TODAY);changed(true);toast("기록을 되돌렸어요");});}
 /* AI에 보내기 전: 보낼 내용을 보여 주고 고르게 한다 */
 let sendL=[];
-function askAI(q,lines){if(!(window.AIP&&ls("ai_token")&&ls("ai_on")!=="0")){toast("KORA AI를 먼저 연결해 주세요");return;}sendL=lines.map(t=>({t,on:true}));const draw=()=>'<h2 class="sh">이 내용만 보낼까요?</h2><p class="sl">날짜별 원본은 보내지 않고, 아래 요약만 질문에 붙여요.</p><div class="card in list">'+sendL.map((x,i)=>'<button class="row tap" data-act="sendpick" data-v="'+i+'" role="switch" aria-checked="'+x.on+'"><span class="ck'+(x.on?" on":"")+'">'+ico("check","ico-xs")+'</span><span class="rm"><b class="n">'+esc(x.t)+'</b></span></button>').join("")+'</div><button class="btn wide" data-act="sendgo">질문 창에 넣기</button><p class="foot">무료 AI는 입력 내용이 서비스 개선에 쓰일 수 있어요.</p>';openSheet("KORA에게 묻기",draw());sheetFn=draw;askAI.q=q;}
+function askAI(q,lines){if(!(window.AIP&&ls("ai_token")&&ls("ai_on")!=="0")){toast("KORA AI를 먼저 연결해 주세요");return;}sendL=lines.map(t=>({t,on:true}));const draw=()=>'<h2 class="sh">이 내용만 보낼까요?</h2><p class="sl">날짜별 원본은 보내지 않고, 아래 요약만 질문에 붙여요.</p><div class="card in list">'+sendL.map((x,i)=>'<button class="row tap" data-act="sendpick" data-v="'+i+'" role="switch" aria-checked="'+x.on+'"><span class="ck'+(x.on?" on":"")+'">'+ico("check","ico-xs")+'</span><span class="rm"><b class="n">'+esc(x.t)+'</b></span></button>').join("")+'</div><button class="btn wide" data-act="sendgo">KORA에게 물어보기</button><p class="foot">무료 AI는 입력 내용이 서비스 개선에 쓰일 수 있어요.</p>';openSheet("KORA에게 묻기",draw());sheetFn=draw;askAI.q=q;}
 /* 변화 화면 */
 function trendData(){const M=MET[tK],y=TODAY;if(tR==="half"){const W=[];for(let i=25;i>=0;i--){const e=addDays(addDays(y,-1),-i*7),v=vals(tK,span(e,7));W.push({d:e,x:v.length>=2?avg(v):null,n:v.length,l:shortDate(addDays(e,-6)).replace(/\(.*/,"")+"–"+shortDate(e).replace(/\(.*/,"")});}return W;}
   return span(y,tR==="week"?7:30).map(d=>({d,x:M.f(d),l:korDate(d)}));}
@@ -1255,7 +1255,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
   else if(a==="tk"){tK=v;tSel=null;renderPage("trend");freshen($("p-trend"));}else if(a==="tr"){tR=v;tSel=null;renderPage("trend");freshen($("p-trend"));}else if(a==="tsel"){tSel=tSel===v?null:v;renderPage("trend");}else if(a==="tclr"){tSel=null;renderPage("trend");}
   else if(a==="qa"||a==="qaex"){qaT=a==="qaex"?v:$("qaIn").value.trim();if(document.activeElement)document.activeElement.blur();qaA=qaT?askLocal(qaT)||{t:"수면·걸음·심박·물·체중처럼 기록이 있는 것만 답할 수 있어요"}:null;renderPage("trend");}
   else if(a==="asktrend")askAI("위 요약을 보고 생활 습관에서 살펴볼 점을 알려 줘. 진단은 하지 말고, 근거가 부족하면 부족하다고 말해 줘.",lines());
-  else if(a==="sendpick"){sendL[+v].on=!sendL[+v].on;refreshSheet();}else if(a==="sendgo"){const t=sendL.filter(x=>x.on).map(x=>"- "+x.t).join("\n"),q=askAI.q;closeAll();window.AIP.open((t?t+"\n\n":"")+q);}
+  else if(a==="sendpick"){sendL[+v].on=!sendL[+v].on;refreshSheet();}else if(a==="sendgo"){const t=sendL.filter(x=>x.on).map(x=>"- "+x.t).join("\n"),q=askAI.q;closeAll();window.AIP.open((t?t+"\n\n":"")+q,true);}
   else if(a==="wsave"){const k=dec("wKg"),f=dec("wFat"),m=$("wMsg");if(k==null||!(k>=30&&k<=250)){m.textContent="체중을 30~250 사이 숫자로 적어 주세요";return;}if(f!=null&&!(f>=3&&f<=70)){m.textContent="체지방률을 3~70 사이 숫자로 적어 주세요";return;}if(document.activeElement)document.activeElement.blur();const p=bodyLog()[TODAY]?Object.assign({},bodyLog()[TODAY]):null;saveBody(TODAY,k,f);renderPage("weight");toast("체중을 기록했어요",()=>{if(p)saveBody(TODAY,p.kg,p.fat);else delBody(TODAY);renderPage("weight");});}
   else if(a==="wdel"){const p=Object.assign({},bodyLog()[v]);delBody(v);renderPage("weight");toast("지웠어요",()=>{saveBody(v,p.kg,p.fat);renderPage("weight");});}
   else if(a==="wgoal"){const g=dec("wGoal"),c=dec("wCm"),m=$("gMsg");if(g==null){ls("ys_bodycfg",JSON.stringify(c>0?{cm:c}:{}));if(document.activeElement)document.activeElement.blur();renderPage("weight");toast("목표를 비웠어요");return;}const er=Number.isNaN(g)||Number.isNaN(c)?"숫자로 적어 주세요":goalCheck(g,c);if(er){m.textContent=er;return;}if(document.activeElement)document.activeElement.blur();ls("ys_bodycfg",JSON.stringify({goal:g,cm:c}));renderPage("weight");toast("목표를 저장했어요");}
